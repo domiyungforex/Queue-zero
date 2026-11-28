@@ -7,11 +7,15 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/components/realtime/refresh", () => ({ LiveRefresh: () => null }));
 vi.mock("@/components/auth/auth-navigation", () => ({ AuthNavigation: () => <button>Sign out</button> }));
 vi.mock("@/lib/school/data", () => ({ getSchoolSnapshot: mocks.school }));
-vi.mock("@/lib/business/membership", () => ({ requireBusinessMembership: mocks.membership }));
+vi.mock("@/lib/business/membership", () => ({ requireBusinessMembership: mocks.membership, requireBusinessOwner: mocks.membership }));
+vi.mock("@/lib/dashboard/data", () => ({ getBusinessDetails: () => Promise.resolve({ name: "Test institution", industry: "Education", country_code: "NG", timezone: "Africa/Lagos" }) }));
+vi.mock("@/components/business/forms", () => ({ BusinessSettingsForm: () => null }));
+vi.mock("@/components/dashboard/organization-mode", () => ({ OrganizationModeForm: () => null }));
 
 import AttendancePage from "@/app/dashboard/attendance/page";
 import ExportsPage from "@/app/dashboard/exports/page";
 import MorePage from "@/app/dashboard/more/page";
+import SettingsPage from "@/app/dashboard/settings/page";
 import StudentsPage from "@/app/dashboard/students/page";
 
 beforeEach(() => {
@@ -54,12 +58,19 @@ describe("education workspace pages", () => {
     expect(html).toContain("/dashboard/attendance/cccccccc-cccc-4ccc-8ccc-cccccccccccc");
   });
 
-  it("renders authorized education management destinations", async () => {
-    const html = renderToStaticMarkup(await MorePage());
+  it("redirects the retired More route to the settings hub", () => {
+    expect(() => MorePage()).toThrowError(
+      expect.objectContaining({ digest: expect.stringContaining("/dashboard/settings") }),
+    );
+  });
+
+  it("renders authorized education management destinations in the settings hub", async () => {
+    const html = renderToStaticMarkup(await SettingsPage());
     expect(html).toContain("Test institution");
     expect(html).toContain("Team members");
     expect(html).toContain("Settings");
     expect(html).toContain("Privacy Policy");
+    expect(html).toContain("Sign out");
     expect(html).not.toContain("/terms");
   });
 });

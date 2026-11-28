@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
+import { useToast } from "@/components/ui/toast";
 import { DynamicCameraModal } from "@/components/school/dynamic-camera-modal";
 import { createAssignmentAction, updateAssignmentAction } from "@/lib/academic/actions";
 import type { SmartAssignmentExtraction } from "@/lib/academic/ingestion";
@@ -148,6 +149,7 @@ export function AssignmentWizard({
   initialData?: InitialAssignmentData;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -250,7 +252,7 @@ export function AssignmentWizard({
         error?: string;
       };
       if (!res.ok || !json.storagePath) {
-        setError(json.error ?? "Document upload failed.");
+        toast.error(json.error ?? "Document upload failed.");
         return;
       }
       setAttachments((prev) => [
@@ -268,7 +270,7 @@ export function AssignmentWizard({
         },
       ]);
     } catch {
-      setError("Network error while uploading document.");
+      toast.error("Network error while uploading document.");
     } finally {
       setUploadingAttachment(false);
     }
@@ -297,7 +299,7 @@ export function AssignmentWizard({
         extraction?: SmartAssignmentExtraction;
       };
       if (!res.ok || !json.extraction) {
-        setError(json.error ?? "Could not extract assignment content.");
+        toast.error(json.error ?? "Could not extract assignment content.");
         return;
       }
       const ex = json.extraction;
@@ -341,7 +343,7 @@ export function AssignmentWizard({
         );
       }
     } catch {
-      setError("Smart autofill failed. You can continue manually.");
+      toast.error("Smart autofill failed. You can continue manually.");
     } finally {
       setIngesting(false);
     }
@@ -451,16 +453,23 @@ export function AssignmentWizard({
           ? await updateAssignmentAction(payload)
           : await createAssignmentAction(payload);
       if (!res.ok) {
-        setError(res.error);
+        toast.error(res.error);
         if ("fieldErrors" in res && res.fieldErrors) {
           setFieldErrors(res.fieldErrors);
         }
         return;
       }
+      toast.success(
+        mode === "edit"
+          ? "Assignment updated."
+          : publishNow
+            ? "Assignment created and published."
+            : "Assignment saved as draft.",
+      );
       router.push(`/dashboard/academic/assignments/${res.assignmentId}`);
       router.refresh();
     } catch {
-      setError("Could not save assignment. Check your inputs and try again.");
+      toast.error("Could not save assignment. Check your inputs and try again.");
     } finally {
       setBusy(false);
     }

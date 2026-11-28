@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Mail, Search, ShieldCheck, UsersRound, XCircle } from "lucide-react";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
+import { useToast } from "@/components/ui/toast";
 import { RemoveMember } from "@/components/business/forms";
 import { revokeTeamInvitation, type FormResult } from "@/app/dashboard/settings/actions";
 import { EducationEmpty, EducationStatus, initials } from "@/components/school/education-ui";
@@ -29,6 +30,14 @@ const emptyResult: FormResult = { ok: false, message: "" };
 
 function RevokeInviteButton({ invitationId }: { invitationId: string }) {
   const [state, action, pending] = useActionState(revokeTeamInvitation, emptyResult);
+  const toast = useToast();
+  const toastedState = useRef<typeof state | null>(null);
+  useEffect(() => {
+    if (!state.message || toastedState.current === state) return;
+    toastedState.current = state;
+    if (state.ok) toast.success(state.message);
+    else toast.error(state.message);
+  }, [state, toast]);
   return (
     <form action={action} className="inline-flex items-center gap-2">
       <input type="hidden" name="invitationId" value={invitationId} />
@@ -40,11 +49,6 @@ function RevokeInviteButton({ invitationId }: { invitationId: string }) {
         <XCircle size={14} aria-hidden="true" />
         {pending ? "Revoking…" : "Revoke"}
       </button>
-      {state.message ? (
-        <span role={state.ok ? "status" : "alert"} className="text-xs text-neutral-600">
-          {state.message}
-        </span>
-      ) : null}
     </form>
   );
 }

@@ -33,6 +33,7 @@ type Props = {
   institutionTeaching: boolean;
   institutionStaffManagement: boolean;
   userName?: string | null;
+  userEmail?: string | null;
   userImageUrl?: string | null;
   userId: string;
   notifications: WorkspaceNotificationSnapshot;
@@ -42,7 +43,7 @@ function titleCase(value: string) {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-export function WorkspaceDashboardShell({ children, membership, memberships, institutionTeaching, institutionStaffManagement, userName, userImageUrl, userId, notifications }: Props) {
+export function WorkspaceDashboardShell({ children, membership, memberships, institutionTeaching, institutionStaffManagement, userName, userEmail, userImageUrl, userId, notifications }: Props) {
   const navigation = {
     role: membership.role,
     mode: membership.organizationMode,
@@ -90,6 +91,14 @@ export function WorkspaceDashboardShell({ children, membership, memberships, ins
         />
         <NotificationCenter key={`mobile:${membership.businessId}`} variant="mobile" businessId={membership.businessId} userId={userId} initial={notifications} />
         <details className={styles.mobileAccount}><summary aria-label="Open account menu">{userImageUrl ? <Image src={userImageUrl} width={36} height={36} alt="" unoptimized /> : initials || "TM"}</summary><div className={styles.mobileAccountMenu}>
+          <div className={styles.accountMenuHead}>
+            <span className={styles.accountAvatar}>{userImageUrl ? <Image src={userImageUrl} width={40} height={40} alt="" unoptimized /> : initials || "TM"}</span>
+            <span className={styles.accountMeta}>
+              <strong>{userName ?? userEmail ?? "Your account"}</strong>
+              {userEmail && userEmail !== userName ? <small>{userEmail}</small> : null}
+              <small>{membership.businessName} · {roleLabel}</small>
+            </span>
+          </div>
           {membership.role === "owner" && <><a href="/dashboard/settings"><Settings2 size={16} aria-hidden="true" />Workspace settings</a><a href="/dashboard/billing"><CreditCard size={16} aria-hidden="true" />Billing</a></>}
           <a href="/onboarding?new=workspace">Add workspace</a>
           <AuthNavigation showDashboard={false} />

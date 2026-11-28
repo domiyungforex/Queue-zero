@@ -13,14 +13,16 @@ type Membership = {
   workspaceOwnership?: "INDIVIDUAL" | "ORGANIZATION";
 };
 
-function WorkspaceOption({ membership, current }: { membership: Membership; current: boolean }) {
+function WorkspaceOption({ membership, current, education = false }: { membership: Membership; current: boolean; education?: boolean }) {
   const [state, action, pending] = useActionState(switchBusiness, { error: "" });
+  const OptionIcon = current && education ? GraduationCap : BriefcaseBusiness;
   return <form action={action}>
     <input type="hidden" name="businessId" value={membership.businessId} />
     <button type="submit" disabled={pending || current} aria-current={current ? "true" : undefined}>
-      <span className={styles.switcherOptionIcon}>{current ? <Check size={16} aria-hidden="true" /> : <BriefcaseBusiness size={16} aria-hidden="true" />}</span>
+      <span className={styles.switcherOptionIcon}><OptionIcon size={16} aria-hidden="true" /></span>
       <span><strong>{membership.businessName}</strong><small>{membership.workspaceOwnership === "INDIVIDUAL" ? "Personal Workspace" : "Organization Workspace"} · {membership.role.replaceAll("_", " ")}</small></span>
       {pending && <em>Switching…</em>}
+      {current && <span className={styles.switcherCheck}><Check size={13} aria-hidden="true" /></span>}
     </button>
     {state.error && <p role="alert">{state.error}</p>}
   </form>;
@@ -38,7 +40,7 @@ export function MobileWorkspaceSwitcher({ businessId, memberships, contextLabel,
     </summary>
     <div className={styles.switcherMenu}>
       <p>YOUR WORKSPACES</p>
-      {memberships.map((membership) => <WorkspaceOption key={membership.businessId} membership={membership} current={membership.businessId === businessId} />)}
+      {memberships.map((membership) => <WorkspaceOption key={membership.businessId} membership={membership} current={membership.businessId === businessId} education={education} />)}
       <Link href="/onboarding?new=workspace"><Plus size={17} aria-hidden="true" />Add workspace</Link>
     </div>
   </details>;

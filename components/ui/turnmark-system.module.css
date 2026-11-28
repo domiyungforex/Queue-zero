@@ -39,3 +39,12 @@
  .welcomeCopy>span{color:#d5e4da}
 }
 .welcomeBanner{margin-bottom:30px}
+
+/* Fluorescent marketing nav: gradient border + neon glow from the
+   existing brand gradient (--tm-primary-gradient). */
+.navigation{border:1px solid transparent;background:linear-gradient(rgba(255,255,255,.94),rgba(255,255,255,.94)) padding-box,linear-gradient(120deg,rgba(255,107,43,.6),rgba(255,71,101,.6)) border-box;box-shadow:0 14px 38px rgba(255,107,43,.12)}
+.primaryAction{box-shadow:0 12px 30px rgba(255,71,101,.35),0 4px 14px rgba(255,107,43,.35)}
+.desktopLinks a{position:relative}
+.desktopLinks a::after{content:"";position:absolute;right:0;bottom:4px;left:0;height:2px;border-radius:2px;background:var(--tm-primary-gradient);box-shadow:0 2px 10px rgba(255,71,101,.5);opacity:0;transition:opacity .15s ease}
+.desktopLinks a:hover::after{opacity:1}
+.mobileMenu nav{border:1px solid transparent;background:linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,rgba(255,107,43,.55),rgba(255,71,101,.55)) border-box}

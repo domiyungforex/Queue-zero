@@ -1,18 +1,21 @@
 "use client";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { captureAnalytics } from "@/lib/analytics/client";
 import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
-import Link from "next/link";
-import { ArrowRight, RefreshCw, MapPin } from "lucide-react";
+import { RefreshCw, MapPin } from "lucide-react";
 import { FeedbackNotice } from "./feedback-notice";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
+import { StickyActionBar } from "@/components/ui/flow";
+import { useToast } from "@/components/ui/toast";
 import { DeleteConfirmButton } from "./delete-confirm-button";
 import { deleteClassSession, importRoster, manageSchool } from "@/lib/school/actions";
 import type { SchoolSnapshot } from "@/lib/school/contracts";
 
 export function SchoolForm({ action, title, children, submit = "Save", fields = {} }: { action: string; title?: string; children?: React.ReactNode; submit?: string; fields?: Record<string, string> }) {
   const [state, run, pending] = useActionState(manageSchool, { ok: false, message: "" });
+  const toast = useToast();
   const trackedResult = useRef<string | null>(null);
   useEffect(() => {
     if (!state.ok) return;
@@ -23,21 +26,35 @@ export function SchoolForm({ action, title, children, submit = "Save", fields = 
     if (action === "open") captureAnalytics(ANALYTICS_EVENTS.classSessionStarted);
     if (action === "finish") captureAnalytics(ANALYTICS_EVENTS.attendanceSessionClosed);
   }, [action, state]);
+  const toastedResult = useRef<string | null>(null);
+  useEffect(() => {
+    if (!state.message) return;
+    const key = `${action}:${state.ok}:${state.id ?? state.message}`;
+    if (toastedResult.current === key) return;
+    toastedResult.current = key;
+    if (state.ok) {
+      toast.success(state.message, {
+        action:
+          state.id && action === "class"
+            ? {
+                label: "Open class attendance",
+                // Plain navigation (not useRouter) so this shared form also
+                // renders outside an app-router tree, e.g. in unit tests.
+                // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberate, see above
+                onClick: () => window.location.assign(`/dashboard/attendance/${state.id}`),
+              }
+            : undefined,
+      });
+    } else {
+      toast.error(state.message);
+    }
+  }, [action, state, toast]);
   return <form action={run} className="school-form">
     {title && <h2>{title}</h2>}
     <input type="hidden" name="action" value={action} />
     {Object.entries(fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
     {children}
     <button disabled={pending} className="button-primary" type="submit">{pending ? "Saving…" : submit}</button>
-    {state.message && (
-      <FeedbackNotice ok={state.ok} message={state.message}>
-        {state.ok && state.id && action === "class" && (
-          <Link href={`/dashboard/attendance/${state.id}`} style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "inherit", fontWeight: 700, textDecoration: "underline" }}>
-            Open class attendance <ArrowRight size={15} aria-hidden="true" />
-          </Link>
-        )}
-      </FeedbackNotice>
-    )}
   </form>;
 }
 export function TextField({ name, label, type = "text", maxLength = 160, required = true }: { name: string; label: string; type?: string; maxLength?: number; required?: boolean }) { return <label>{label}<input name={name} type={type} maxLength={maxLength} required={required} /></label>; }
@@ -55,8 +72,8 @@ export function SelectField({ name, label, options }: { name: string; label: str
 export function SetupForms({ snapshot, canManage = true }: { snapshot: SchoolSnapshot; canManage?: boolean }) { return <div className="school-grid">{canManage && <><SchoolForm action="faculty" title="Add faculty"><TextField name="name" label="Faculty name" /></SchoolForm><SchoolForm action="department" title="Add department"><SelectField name="faculty_id" label="Faculty" options={snapshot.faculties} /><TextField name="name" label="Department name" /></SchoolForm></>}<SchoolForm action="course" title="Create course"><SelectField name="department_id" label="Department" options={snapshot.departments} /><TextField name="code" label="Course code" maxLength={40} /><TextField name="title" label="Course title" /></SchoolForm></div>; }
 export function CreateClassForm({ courseId }: { courseId: string }) {
   const router = useRouter();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
-  const [errorMessage, setErrorMessage] = useState<string>("");
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
 
   // Form values state to guarantee preservation across failed attempts
@@ -76,7 +93,7 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
 
   const handleCaptureCurrentLocation = () => {
     if (!navigator.geolocation) {
-      alert("Geolocation is not supported by your browser.");
+      toast.error("Geolocation is not supported by your browser.");
       return;
     }
     setDetectingLocation(true);
@@ -88,7 +105,7 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
       },
       (err) => {
         const denied = err.code === 1;
-        alert(denied
+        toast.error(denied
           ? "Location permission was denied. Allow location for this site, then try again."
           : `Could not get the current GPS reading: ${err.message}`);
         setDetectingLocation(false);
@@ -100,8 +117,6 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isPending || isSuccess) return;
-
-    setErrorMessage("");
 
     const formData = new FormData();
     formData.set("action", "class");
@@ -129,12 +144,13 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
         if (result.ok && result.id) {
           setIsSuccess(true);
           captureAnalytics(ANALYTICS_EVENTS.classSessionStarted);
+          toast.success("Session created. Opening attendance…");
           router.push(`/dashboard/attendance/${result.id}`);
         } else {
-          setErrorMessage(result.message || "Failed to create class attendance session.");
+          toast.error(result.message || "Failed to create class attendance session.");
         }
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : "Connection failed. Please retry.");
+        toast.error(err instanceof Error ? err.message : "Connection failed. Please retry.");
       }
     });
   };
@@ -147,18 +163,18 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
         <p>Choose when this class meets, how students are checked, and whether they must be at the location.</p>
       </header>
 
-      {errorMessage && (
-        <FeedbackNotice ok={false} message={errorMessage} style={{ margin: "16px 22px 0" }} />
-      )}
 
-      {isSuccess && (
-        <FeedbackNotice ok={true} message="Session created. Opening attendance…" style={{ margin: "16px 22px 0" }} />
-      )}
 
       <div className="school-create-layout">
         <div className="school-create-fields">
-          <fieldset>
-            <legend>Session</legend>
+          <section className="school-section-card" aria-labelledby="class-section-session">
+            <div className="school-section-head">
+              <span className="school-section-num" aria-hidden="true">1</span>
+              <div>
+                <h3 id="class-section-session">Session</h3>
+                <p>Give this meeting a name students will recognise in their portal.</p>
+              </div>
+            </div>
             <label>
               Session title (optional)
               <input
@@ -170,11 +186,17 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
                 maxLength={200}
               />
             </label>
-          </fieldset>
+          </section>
 
-          <fieldset>
-            <legend>Schedule</legend>
-            <div className="school-form-row">
+          <section className="school-section-card" aria-labelledby="class-section-schedule">
+            <div className="school-section-head">
+              <span className="school-section-num" aria-hidden="true">2</span>
+              <div>
+                <h3 id="class-section-schedule">Schedule</h3>
+                <p>Set when attendance opens and closes, and when a student counts as late.</p>
+              </div>
+            </div>
+            <div className="school-schedule-grid">
               <label>
                 Class start (Local time)
                 <input name="starts_at" type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} required />
@@ -183,8 +205,6 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
                 Attendance closes (Local time)
                 <input name="attendance_closes_at" type="datetime-local" value={attendanceClosesAt} onChange={(e) => setAttendanceClosesAt(e.target.value)} required />
               </label>
-            </div>
-            <div className="school-form-row">
               <label>
                 Class end (Local time, optional)
                 <input name="planned_ends_at" type="datetime-local" value={plannedEndsAt} onChange={(e) => setPlannedEndsAt(e.target.value)} />
@@ -194,26 +214,48 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
                 <input type="number" name="late_after_minutes" min="0" max="120" value={lateAfterMinutes} onChange={(e) => setLateAfterMinutes(e.target.value)} required />
               </label>
             </div>
-          </fieldset>
+          </section>
 
-          <fieldset>
-            <legend>Verification</legend>
-            <CustomDropdown
-              name="verification_mode"
-              label="Attendance verification mode"
-              value={verificationMode}
-              onChange={(val) => setVerificationMode(val as "STANDARD" | "VERIFIED")}
-              options={[
-                { value: "STANDARD", label: "Standard mode (default)", meta: "Instant scanning, no advance CSV" },
-                { value: "VERIFIED", label: "Verified mode", meta: "Validate against uploaded roster" },
-              ]}
-            />
-            <p className="text-sm text-muted">Standard mode lets students sign in without a prior roster. Verified mode checks each student against the official roster.</p>
+          <section className="school-section-card" aria-labelledby="class-section-verification">
+            <div className="school-section-head">
+              <span className="school-section-num" aria-hidden="true">3</span>
+              <div>
+                <h3 id="class-section-verification">Verification</h3>
+                <p>Choose how students prove they belong in this class.</p>
+              </div>
+            </div>
+            <div className="school-mode-tiles" role="radiogroup" aria-label="Attendance verification mode">
+              <label className="school-mode-tile">
+                <input type="radio" name="verification_mode" value="STANDARD" checked={verificationMode === "STANDARD"} onChange={() => setVerificationMode("STANDARD")} />
+                <span className="school-mode-tile-body">
+                  <span className="school-mode-tile-title">Standard mode<span className="school-mode-tile-badge">Default</span></span>
+                  <span className="school-mode-tile-desc">Instant scanning, no advance CSV. Students sign in without a prior roster.</span>
+                </span>
+              </label>
+              <label className="school-mode-tile">
+                <input type="radio" name="verification_mode" value="VERIFIED" checked={verificationMode === "VERIFIED"} onChange={() => setVerificationMode("VERIFIED")} />
+                <span className="school-mode-tile-body">
+                  <span className="school-mode-tile-title">Verified mode</span>
+                  <span className="school-mode-tile-desc">Validate against the uploaded roster — each student is checked against the official list.</span>
+                </span>
+              </label>
+            </div>
+          </section>
+
+          <section className="school-section-card" aria-labelledby="class-section-location">
+            <div className="school-section-head">
+              <span className="school-section-num" aria-hidden="true">4</span>
+              <div>
+                <h3 id="class-section-location">Location</h3>
+                <p>Optionally require students to be at the classroom to mark attendance.</p>
+              </div>
+            </div>
             <div className="school-geofence-card">
               <label className="school-geofence-toggle">
-                <input type="checkbox" checked={useGeofence} onChange={(e) => setUseGeofence(e.target.checked)} />
+                <input type="checkbox" className="school-switch" checked={useGeofence} onChange={(e) => setUseGeofence(e.target.checked)} />
                 <span>Enable classroom location verification (Geofencing)</span>
               </label>
+              <p className="text-sm text-muted">When on, a student&apos;s phone must be within the permitted radius of the classroom before their check-in is accepted.</p>
               {useGeofence && (
                 <div className="school-geofence-fields">
                   <p className="text-sm text-muted">Students must be inside this radius to mark attendance.</p>
@@ -238,13 +280,7 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
                 </div>
               )}
             </div>
-          </fieldset>
-
-          <div className="school-create-actions">
-            <button disabled={isPending || isSuccess} className="button-primary" type="submit">
-              {isPending ? <><RefreshCw size={16} className="animate-spin" aria-hidden="true" /><span>Creating class session…</span></> : "Create class & open attendance"}
-            </button>
-          </div>
+          </section>
         </div>
 
         <aside className="school-create-summary" aria-label="Session summary">
@@ -260,6 +296,13 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
           </dl>
         </aside>
       </div>
+
+      <StickyActionBar className="school-create-bar">
+        <Link href="/dashboard/courses" className="button-secondary">Cancel</Link>
+        <button disabled={isPending || isSuccess} className="button-primary" type="submit">
+          {isPending ? <><RefreshCw size={16} className="animate-spin" aria-hidden="true" /><span>Creating class session…</span></> : "Create class & open attendance"}
+        </button>
+      </StickyActionBar>
     </form>
   );
 }
@@ -268,6 +311,14 @@ export function EnrollmentForm({ snapshot, courseId }: { snapshot: SchoolSnapsho
   const [error, setError] = useState("");
   const [fileName, setFileName] = useState("");
   const [state, run, pending] = useActionState(importRoster, { ok: false, message: "" });
+  const toast = useToast();
+  const toastedState = useRef<typeof state | null>(null);
+  useEffect(() => {
+    if (!state.message || toastedState.current === state) return;
+    toastedState.current = state;
+    if (state.ok) toast.success(state.message);
+    else toast.error(state.message);
+  }, [state, toast]);
 
   const courseOptions = snapshot.courses.map((course) => ({
     value: course.id,
@@ -464,8 +515,6 @@ export function EnrollmentForm({ snapshot, courseId }: { snapshot: SchoolSnapsho
           </p>
         </div>
       )}
-
-      {state.message && <FeedbackNotice ok={state.ok} message={state.message} />}
 
       {state.preview && !state.imported && state.preview.duplicates === 0 && state.preview.invalid === 0 && (
         <button

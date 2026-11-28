@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowUpRight, Check, ShieldCheck } from "lucide-react";
 import { startCheckout, manageSubscription } from "@/app/dashboard/billing/actions";
+import { useToast } from "@/components/ui/toast";
 import { PLAN_LIMITS, PLAN_DESCRIPTIONS, type Plan } from "@/lib/paystack/plans";
 import { captureAnalytics } from "@/lib/analytics/client";
 import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
@@ -29,8 +30,8 @@ export function Plans({
   planAvailability?: Partial<Record<Plan, { monthly: boolean; annual: boolean }>>;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
 
   const displayPlans: Plan[] = catalog?.length
@@ -49,17 +50,16 @@ export function Plans({
       return;
     }
     setBusy(plan);
-    setError("");
     try {
       const r = await startCheckout(plan, interval);
       if (r.url) {
         captureAnalytics(ANALYTICS_EVENTS.checkoutStarted, { plan_tier: plan });
         location.assign(r.url);
       } else {
-        setError(r.error ?? "Checkout unavailable.");
+        toast.error(r.error ?? "Checkout unavailable.");
       }
     } catch {
-      setError("Connection interrupted. Please try again.");
+      toast.error("Connection interrupted. Please try again.");
     } finally {
       setBusy("");
     }
@@ -67,13 +67,12 @@ export function Plans({
 
   async function manage() {
     setBusy("manage");
-    setError("");
     try {
       const r = await manageSubscription();
       if (r.url) location.assign(r.url);
-      else setError(r.error ?? "Subscription unavailable.");
+      else toast.error(r.error ?? "Subscription unavailable.");
     } catch {
-      setError("Subscription management is unavailable.");
+      toast.error("Subscription management is unavailable.");
     } finally {
       setBusy("");
     }
@@ -105,12 +104,6 @@ export function Plans({
 
   return (
     <>
-      {error ? (
-        <p className="notice warning" role="alert">
-          {error}
-        </p>
-      ) : null}
-
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div
           role="group"

@@ -56,6 +56,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       userId={userId}
       notifications={notifications}
       userName={identity?.fullName ?? identity?.primaryEmailAddress?.emailAddress ?? null}
+      userEmail={identity?.primaryEmailAddress?.emailAddress ?? null}
       userImageUrl={identity?.imageUrl ?? null}
     >
       {children}

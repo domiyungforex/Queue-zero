@@ -10,6 +10,7 @@ import { requireBusinessMembership } from "@/lib/business/membership";
 import { getManagedQueue } from "@/lib/queue/management";
 import { ExternalLink } from "lucide-react";
 import { QueueCreatedAnalytics } from "@/components/analytics/queue-created";
+import { QueueSavedToast } from "@/components/queue/queue-saved-toast";
 import { Breadcrumbs } from "@/components/ui/flow";
 
 export default async function QueueDetailsPage({ params, searchParams }: {
@@ -27,7 +28,7 @@ export default async function QueueDetailsPage({ params, searchParams }: {
   return <>
     <Breadcrumbs items={[{ label: "Queues", href: "/dashboard/queues" }, { label: queue.name }]} />
     <QueueCreatedAnalytics saved={saved} />
-    {message && <p role="status" className="notice success">{message}</p>}
+    <QueueSavedToast message={message} />
     <div className="mt-4 flex flex-wrap items-center justify-between gap-4"><h1 className="min-w-0 break-words text-3xl font-semibold">{queue.name}</h1>
       {manager && <Link href={`/dashboard/queues/${queue.id}/edit`} className="button-secondary">Edit settings</Link>}</div>
     <p className="mt-3 break-words text-muted">{queue.locations?.name ?? "Location unavailable"}</p>

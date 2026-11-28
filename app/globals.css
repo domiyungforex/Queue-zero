@@ -795,3 +795,26 @@ dialog {
   .brand-loader-shimmer,.brand-loader-ticket,.brand-loader-pulse,.tm-fade-up,.list-skeleton-badge,.list-skeleton-lines span,.list-skeleton-tail,.submit-loading-title{animation:none}
   .brand-loader-pulse{opacity:0}
 }
+
+/* Toast feedback (components/ui/toast.tsx): the unified success / error /
+   info pop-ups. White panel surface, ink text and border from the palette;
+   the icon chips reuse the StatusPill tone pairs exactly — success
+   #e6f8ee on #23714a, error #ffe9e7 on #97453f, neutral info #eef0f6 on
+   #62687e — and the action link is the brand orange #ff6b2b. Desktop:
+   bottom-right stack. Mobile: bottom sheet above the safe area. */
+.toast-viewport{position:fixed;z-index:120;right:20px;bottom:20px;display:flex;flex-direction:column;gap:10px;width:min(380px,calc(100vw - 32px));pointer-events:none}
+.toast-card{pointer-events:auto;display:flex;align-items:flex-start;gap:12px;padding:14px 16px;background:#fff;border:1px solid #eee7e3;border-radius:16px;box-shadow:0 12px 34px rgba(24,29,73,.05),0 8px 30px rgba(17,19,24,.08);animation:toast-in .3s ease both}
+.toast-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;flex-shrink:0}
+.toast-success .toast-icon{background:#e6f8ee;color:#23714a}
+.toast-error .toast-icon{background:#ffe9e7;color:#97453f}
+.toast-info .toast-icon{background:#eef0f6;color:#62687e}
+.toast-body{flex:1;min-width:0;padding-top:2px}
+.toast-message{font-size:13.5px;font-weight:600;line-height:1.5;color:#111318;margin:0}
+.toast-description{font-size:12.5px;line-height:1.55;color:#73788a;margin:2px 0 0}
+.toast-action{margin-top:4px;min-height:28px;padding:0;background:none;border:none;font-size:12.5px;font-weight:700;color:#ff6b2b;cursor:pointer}
+.toast-action:hover{text-decoration:underline}
+.toast-close{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;border:none;background:transparent;color:#73788a;cursor:pointer;flex-shrink:0}
+.toast-close:hover{background:#fff0e8;color:#111318}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:640px){.toast-viewport{left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:auto}}
+@media(prefers-reduced-motion:reduce){.toast-card{animation:none}}

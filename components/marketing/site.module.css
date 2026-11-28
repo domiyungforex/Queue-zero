@@ -181,3 +181,12 @@
 /* Footer rhythm: a clear rule above the columns and comfortable link targets. */
 .footer{padding-top:38px;border-top:1px solid var(--line)}
 .footer nav a{display:inline-flex;align-items:center;min-height:32px;padding:4px 2px}
+
+/* Fluorescent footer: vivid gradient band + glow dividers built from the
+   brand gradient; body text keeps its existing accessible colours. */
+.footer{position:relative;padding-top:34px;box-shadow:0 -18px 44px -18px rgba(255,107,43,.35)}
+.footer::before{content:"";position:absolute;top:0;right:8px;left:8px;height:4px;border-radius:4px;background:linear-gradient(90deg,#ff6b2b,#ff4765);box-shadow:0 4px 18px rgba(255,107,43,.5),0 2px 8px rgba(255,71,101,.45)}
+.footer nav a{transition:color .15s ease}
+.footer nav a:hover{color:#ff4765}
+.footerBottom{position:relative;border-top:0}
+.footerBottom::before{content:"";position:absolute;top:0;right:0;left:0;height:1px;background:linear-gradient(90deg,rgba(255,107,43,.55),rgba(255,71,101,.55));box-shadow:0 1px 8px rgba(255,107,43,.35)}

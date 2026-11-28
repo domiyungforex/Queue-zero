@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { EmptyState, StatusPill } from "@/components/ui/workspace";
+import { useToast } from "@/components/ui/toast";
 import {
   archiveAssignmentAction,
   deleteAssignmentAction,
@@ -43,7 +44,7 @@ export function AssignmentsDashboard({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sharedLink, setSharedLink] = useState<{ id: string; title: string; url: string; status: string } | null>(null);
-  const [feedback, setFeedback] = useState<{ tone: "success" | "warning"; text: string } | null>(null);
+  const toast = useToast();
 
   // Sync when server props update
   const [prevPropAssignments, setPrevPropAssignments] = useState(assignments);
@@ -82,11 +83,10 @@ export function AssignmentsDashboard({
   async function handleShare(a: AssignmentSummary) {
     if (busyAction) return;
     setBusyAction({ id: a.id, action: "share" });
-    setFeedback(null);
     try {
       const res = await getAssignmentShareLinkAction(a.id);
       if (!res.ok) {
-        setFeedback({ tone: "warning", text: res.error });
+        toast.error(res.error);
         return;
       }
       const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -107,15 +107,13 @@ export function AssignmentsDashboard({
         setCopiedId(a.id);
         setTimeout(() => setCopiedId((prev) => (prev === a.id ? null : prev)), 2500);
       }
-      setFeedback({
-        tone: "success",
-        text:
-          res.status === "DRAFT"
-            ? `${copied ? "Link copied! " : ""}Publish "${a.title}" before students submit.`
-            : `${copied ? "Student submission link copied to clipboard." : "Share link ready below."}`,
-      });
+      toast.success(
+        res.status === "DRAFT"
+          ? `${copied ? "Link copied! " : ""}Publish "${a.title}" before students submit.`
+          : `${copied ? "Student submission link copied to clipboard." : "Share link ready below."}`,
+      );
     } catch {
-      setFeedback({ tone: "warning", text: "Could not generate share link. Please try again." });
+      toast.error("Could not generate share link. Please try again.");
     } finally {
       setBusyAction(null);
     }
@@ -124,14 +122,13 @@ export function AssignmentsDashboard({
   async function handleArchiveToggle(a: AssignmentSummary) {
     if (busyAction) return;
     setBusyAction({ id: a.id, action: "archive" });
-    setFeedback(null);
     const isArchived = a.status === "ARCHIVED";
     try {
       const res = isArchived
         ? await restoreAssignmentAction(a.id)
         : await archiveAssignmentAction(a.id);
       if (!res.ok) {
-        setFeedback({ tone: "warning", text: res.error });
+        toast.error(res.error);
         return;
       }
       // Optimistically update local list immediately so UI responds on first click
@@ -142,15 +139,12 @@ export function AssignmentsDashboard({
             : item,
         ),
       );
-      setFeedback({
-        tone: "success",
-        text: isArchived ? `"${a.title}" restored.` : `"${a.title}" moved to Archive.`,
-      });
+      toast.success(isArchived ? `"${a.title}" restored.` : `"${a.title}" moved to Archive.`);
       startTransition(() => {
         router.refresh();
       });
     } catch {
-      setFeedback({ tone: "warning", text: "Could not update archive status. Please try again." });
+      toast.error("Could not update archive status. Please try again.");
     } finally {
       setBusyAction(null);
     }
@@ -159,22 +153,21 @@ export function AssignmentsDashboard({
   async function handleDelete(a: AssignmentSummary) {
     if (busyAction) return;
     setBusyAction({ id: a.id, action: "delete" });
-    setFeedback(null);
     try {
       const res = await deleteAssignmentAction({ assignmentId: a.id, confirmed: true });
       setConfirmDeleteId(null);
       if (!res.ok) {
-        setFeedback({ tone: "warning", text: res.error });
+        toast.error(res.error);
         return;
       }
       // Optimistically remove deleted assignment immediately
       setItems((prev) => prev.filter((item) => item.id !== a.id));
-      setFeedback({ tone: "success", text: res.message });
+      toast.success(res.message);
       startTransition(() => {
         router.refresh();
       });
     } catch {
-      setFeedback({ tone: "warning", text: "Could not delete assignment. Please try again." });
+      toast.error("Could not delete assignment. Please try again.");
     } finally {
       setBusyAction(null);
     }
@@ -254,12 +247,6 @@ export function AssignmentsDashboard({
           />
         </div>
       </div>
-
-      {feedback ? (
-        <p className={`notice ${feedback.tone === "warning" ? "warning" : ""}`} role="status">
-          {feedback.text}
-        </p>
-      ) : null}
 
       {sharedLink ? (
         <div className="panel border-[#ffd9ca] bg-[#fffaf7] p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

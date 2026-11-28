@@ -8,8 +8,8 @@ import {
   Save,
   ShieldCheck,
 } from "lucide-react";
-import { FeedbackNotice } from "@/components/school/feedback-notice";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
+import { useToast } from "@/components/ui/toast";
 import type { BookingSettings } from "@/lib/booking/types";
 import { saveBookingSettings } from "@/lib/booking/staff-actions";
 
@@ -29,8 +29,7 @@ const DAY_LABELS = [
 
 export function BookingSettingsForm({ initial }: Props) {
   const [isPending, startTransition] = useTransition();
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const toast = useToast();
 
   const [enabled, setEnabled] = useState(initial.enabled);
   const [bookingType, setBookingType] = useState(initial.booking_type);
@@ -54,8 +53,6 @@ export function BookingSettingsForm({ initial }: Props) {
   }
 
   function handleSave() {
-    setMessage("");
-    setError("");
     startTransition(async () => {
       const result = await saveBookingSettings({
         ...initial,
@@ -75,9 +72,9 @@ export function BookingSettingsForm({ initial }: Props) {
         rescheduling_allowed: reschedulingAllowed,
       });
       if (result.ok) {
-        setMessage(result.message);
+        toast.success(result.message);
       } else {
-        setError(result.message);
+        toast.error(result.message);
       }
     });
   }
@@ -127,9 +124,6 @@ export function BookingSettingsForm({ initial }: Props) {
 
   return (
     <div style={{ display: "grid", gap: "24px", maxWidth: "880px" }}>
-      {message && <FeedbackNotice ok={true} message={message} />}
-      {error && <FeedbackNotice ok={false} message={error} />}
-
       {/* SECTION 1: Status & Service Model */}
       <section style={cardStyle} aria-labelledby="booking-status-heading">
         <div style={headerStyle}>

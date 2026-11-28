@@ -99,3 +99,9 @@
  .registerActions .primary,.registerActions .secondary{width:100%}
 }
 
+
+/* Settings hub: sign-out zone separated from the link lists, and a hover
+   state for hub menu links. */
+.signOutZone{margin-top:4px;padding-top:18px;border-top:1px solid #f3ece8}
+.menuLink{transition:background .15s ease}
+.menuLink:hover{background:#fffaf7}

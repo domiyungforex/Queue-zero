@@ -8,6 +8,7 @@ import {
   runSimilarityAnalysisAction,
 } from "@/lib/academic/actions";
 import { EmptyState, StatusPill } from "@/components/ui/workspace";
+import { useToast } from "@/components/ui/toast";
 import type { QuestionAnswer } from "@/lib/academic/submission-review";
 
 export interface SubmissionRow {
@@ -48,7 +49,7 @@ export function SubmissionReviewer({
   const [remarks, setRemarks] = useState<string>(submissions[0]?.lecturerRemarks ?? "");
   const [releaseNow, setReleaseNow] = useState<boolean>(submissions[0]?.gradeReleased ?? true);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const toast = useToast();
 
   const selected = submissions.find((s) => s.id === selectedId) ?? null;
 
@@ -57,13 +58,11 @@ export function SubmissionReviewer({
     setScore(row.finalScore != null ? String(row.finalScore) : row.autoScore != null ? String(row.autoScore) : "");
     setRemarks(row.lecturerRemarks ?? "");
     setReleaseNow(row.gradeReleased);
-    setMessage("");
   }
 
   async function submitGrade(returnForCorrection = false) {
     if (!selected) return;
     setBusy(true);
-    setMessage("");
     const res = await gradeSubmissionAction({
       submissionId: selected.id,
       assignmentId,
@@ -73,21 +72,24 @@ export function SubmissionReviewer({
       returnForCorrection,
     });
     setBusy(false);
-    setMessage(res.ok ? (returnForCorrection ? "Returned to student." : "Grade saved.") : res.error);
+    if (res.ok) toast.success(returnForCorrection ? "Returned to student." : "Grade saved.");
+    else toast.error(res.error);
   }
 
   async function publish() {
     setBusy(true);
     const res = await publishAssignmentAction(assignmentId);
     setBusy(false);
-    setMessage(res.ok ? "Assignment published to students." : res.error);
+    if (res.ok) toast.success("Assignment published to students.");
+    else toast.error(res.error);
   }
 
   async function runSimilarity() {
     setBusy(true);
     const res = await runSimilarityAnalysisAction(assignmentId);
     setBusy(false);
-    setMessage(res.ok ? `Similarity scan complete: ${res.matchesFound} pair(s) flagged for review.` : res.error);
+    if (res.ok) toast.success(`Similarity scan complete: ${res.matchesFound} pair(s) flagged for review.`);
+    else toast.error(res.error);
   }
 
   return (
@@ -101,11 +103,6 @@ export function SubmissionReviewer({
         <button type="button" disabled={busy} onClick={() => void runSimilarity()} className="button-secondary">
           <ShieldAlert size={16} aria-hidden="true" /> Run Similarity Analysis
         </button>
-        {message ? (
-          <p role="status" className="text-sm font-semibold text-[#111318]">
-            {message}
-          </p>
-        ) : null}
       </div>
 
       {submissions.length === 0 ? (

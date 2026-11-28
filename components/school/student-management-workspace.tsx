@@ -54,6 +54,7 @@ import type { EnrichedStudentRecord } from "@/lib/school/student-details";
 import { correctStudentProfile, createStudentByAdmin } from "@/lib/school-student/registration";
 import { deleteStudentProfile } from "@/lib/school/actions";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
+import { useToast } from "@/components/ui/toast";
 import { DeleteConfirmButton } from "./delete-confirm-button";
 import { EnrollmentForm } from "./forms";
 import { FeedbackNotice } from "./feedback-notice";
@@ -107,9 +108,9 @@ export function StudentManagementWorkspace({ snapshot, students, canManage }: Pr
   const [sortBy, setSortBy] = useState<"name" | "matric" | "newest">("name");
   const [page, setPage] = useState(1);
 
-  // Modals & Toast
+  // Modals & Toast (unified toast system)
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
-  const [toast, setToast] = useState<{ ok: boolean; message: string } | null>(null);
+  const toast = useToast();
 
   // Edit / Add form states
   const [formBusy, setFormBusy] = useState(false);
@@ -132,13 +133,6 @@ export function StudentManagementWorkspace({ snapshot, students, canManage }: Pr
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [activeModal]);
-
-  // Auto-dismiss toast
-  useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 5000);
-    return () => clearTimeout(id);
-  }, [toast]);
 
   const openEditModal = (student: EnrichedStudentRecord) => {
     setSelectedId(student.id);
@@ -775,7 +769,7 @@ export function StudentManagementWorkspace({ snapshot, students, canManage }: Pr
                   const res = await correctStudentProfile({ ok: false, message: "" }, formData);
                   setFormFeedback(res);
                   if (res.ok) {
-                    setToast({ ok: true, message: res.message });
+                    toast.success(res.message);
                     setActiveModal(null);
                   }
                 } finally {
@@ -919,7 +913,7 @@ export function StudentManagementWorkspace({ snapshot, students, canManage }: Pr
                 onResult={(res) => {
                   setFormFeedback(res);
                   if (res.ok) {
-                    setToast({ ok: true, message: res.message });
+                    toast.success(res.message);
                     setActiveModal(null);
                   }
                 }}
@@ -964,7 +958,7 @@ export function StudentManagementWorkspace({ snapshot, students, canManage }: Pr
                     const res = await createStudentByAdmin({ ok: false, message: "" }, formData);
                     setFormFeedback(res);
                     if (res.ok) {
-                      setToast({ ok: true, message: res.message });
+                      toast.success(res.message);
                       setActiveModal(null);
                     }
                   } finally {
@@ -1096,12 +1090,6 @@ export function StudentManagementWorkspace({ snapshot, students, canManage }: Pr
         </div>
       ) : null}
 
-      {/* Toast Notification */}
-      {toast ? (
-        <div className={styles.toast} role="status" aria-live="polite">
-          <FeedbackNotice ok={toast.ok} message={toast.message} />
-        </div>
-      ) : null}
     </main>
   );
 }

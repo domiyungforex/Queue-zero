@@ -1,21 +1,24 @@
 "use client";
 
 import { ClerkFailed, ClerkLoaded, ClerkLoading, ClerkProvider, Show, useClerk } from "@clerk/nextjs";
+import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { publicEnv } from "@/lib/env";
 
 const linkClass = "inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-medium";
 
-export function AuthNavigation({ showDashboard = true }: { showDashboard?: boolean } = {}) {
+type SignOutVariant = "default" | "full";
+
+export function AuthNavigation({ showDashboard = true, signOutVariant = "default" }: { showDashboard?: boolean; signOutVariant?: SignOutVariant } = {}) {
   return (
     <ClerkProvider publishableKey={publicEnv.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY} signInUrl="/sign-in" signUpUrl="/sign-up" afterSignOutUrl="/">
-      <AuthNavigationContent showDashboard={showDashboard} />
+      <AuthNavigationContent showDashboard={showDashboard} signOutVariant={signOutVariant} />
     </ClerkProvider>
   );
 }
 
-function AuthNavigationContent({ showDashboard }: { showDashboard: boolean }) {
+function AuthNavigationContent({ showDashboard, signOutVariant }: { showDashboard: boolean; signOutVariant: SignOutVariant }) {
   const { signOut } = useClerk();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -32,8 +35,9 @@ function AuthNavigationContent({ showDashboard }: { showDashboard: boolean }) {
     }
   }
 
+  const full = signOutVariant === "full";
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className={full ? "w-full" : "flex flex-wrap items-center gap-1"}>
       <ClerkLoading>
         <span className="px-3 text-sm text-muted" role="status">Loading account…</span>
       </ClerkLoading>
@@ -51,8 +55,11 @@ function AuthNavigationContent({ showDashboard }: { showDashboard: boolean }) {
             onClick={handleSignOut}
             disabled={signingOut}
             aria-busy={signingOut}
-            className={`${linkClass} cursor-pointer border border-black/15 disabled:cursor-wait disabled:opacity-60`}
+            className={full
+              ? "flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#ffe9e7] px-4 text-[15px] font-semibold text-[#97453f] transition-colors hover:bg-[#ffdcd8] active:bg-[#ffc9c4] disabled:cursor-wait disabled:opacity-60"
+              : `${linkClass} cursor-pointer gap-2 border border-black/15 transition-colors hover:border-transparent hover:bg-[#ffe9e7] hover:text-[#97453f] disabled:cursor-wait disabled:opacity-60`}
           >
+            <LogOut size={17} aria-hidden="true" />
             {signingOut ? "Signing out…" : "Sign out"}
           </button>
           {signOutError && <p role="alert" className="w-full text-sm">{signOutError}</p>}

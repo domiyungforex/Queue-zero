@@ -15,7 +15,6 @@ import {
   ListOrdered,
   MapPin,
   Settings2,
-  MoreHorizontal,
   UsersRound,
 } from "lucide-react";
 import type { Database } from "@/lib/db/database.types";
@@ -121,19 +120,19 @@ export function DashboardNavigation({
     );
   }
 
-  const moreRoutes = ["/dashboard/more", "/dashboard/team", "/dashboard/settings", "/dashboard/exports", "/dashboard/billing"];
-  const active = (href: string) => href === "/dashboard" ? pathname === href : href === "/dashboard/more" ? moreRoutes.some((route) => pathname.startsWith(route)) : pathname.startsWith(href);
+  const active = (href: string) => href === "/dashboard" ? pathname === href : pathname.startsWith(href);
   if (variant === "desktop") return <nav aria-label="Workspace navigation" className={styles.desktopNav}>
     {links.map((link) => <Link href={link.href} key={link.href} title={link.label} data-label={link.label} aria-current={active(link.href) ? "page" : undefined}><link.icon size={18} aria-hidden="true" />{link.label}</Link>)}
   </nav>;
 
   if (education) {
+    // Four primary tabs only — workspace/account management lives in the
+    // Settings hub (the old "More" tab and /dashboard/more page retired).
     const educationLinks: NavigationLink[] = [
       { href: "/dashboard", label: "Home", icon: LayoutDashboard },
       { href: "/dashboard/classes", label: "Classes", icon: CalendarDays },
       { href: "/dashboard/attendance", label: "Attendance", icon: ClipboardCheck },
       { href: "/dashboard/students", label: "Students", icon: UsersRound },
-      { href: "/dashboard/more", label: "More", icon: MoreHorizontal },
     ];
     return <nav aria-label="Mobile workspace navigation" className={styles.mobileNav}>
       {educationLinks.map((link) => <Link href={link.href} key={link.href} aria-current={active(link.href) ? "page" : undefined}><link.icon size={19} />{link.label}</Link>)}
@@ -144,9 +143,7 @@ export function DashboardNavigation({
     ? ["Home", "Services", "Queues", "Customers", "Analytics"]
     : ["Home", "Queues", "Services", "Customers"];
   const primary = preferred.map((label) => links.find((link) => link.label === label)).filter((link): link is NavigationLink => Boolean(link));
-  const secondary = links.filter((link) => !primary.includes(link));
   return <nav aria-label="Mobile workspace navigation" className={styles.mobileNav}>
     {primary.map((link) => <Link href={link.href} key={link.href} aria-current={active(link.href) ? "page" : undefined}><link.icon size={19} />{link.label === "Home" && individualService ? "Overview" : link.label}</Link>)}
-    {!individualService && <details className={styles.more}><summary className={styles.moreSummary}><MoreHorizontal size={20} />More</summary><div className={styles.moreMenu}>{secondary.map((link) => <Link href={link.href} key={link.href} aria-current={active(link.href) ? "page" : undefined}><link.icon size={17} />{link.label}</Link>)}</div></details>}
   </nav>;
 }

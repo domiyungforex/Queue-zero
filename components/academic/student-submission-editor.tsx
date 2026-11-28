@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Camera, CheckCircle2, Plus, RefreshCw, Save, ShieldAlert, Trash2 } from "lucide-react";
 import { DynamicCameraModal } from "@/components/school/dynamic-camera-modal";
+import { useToast } from "@/components/ui/toast";
 import { saveSubmissionDraftAction, submitAssignmentAction } from "@/lib/academic/actions";
 
 export interface StudentQuestionView {
@@ -66,7 +67,7 @@ export function StudentSubmissionEditor({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "offline" | "failed">("idle");
   const [cameraOpen, setCameraOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const toast = useToast();
   const [receipt, setReceipt] = useState(existingSubmission);
   const requestIdRef = useRef<string>(crypto.randomUUID());
 
@@ -102,10 +103,9 @@ export function StudentSubmissionEditor({
 
   async function handleFileSelect(file: File, isHandwritten = false) {
     if (files.length >= maxAttachments) {
-      setError(`Maximum of ${maxAttachments} attachments reached for this assignment.`);
+      toast.error(`Maximum of ${maxAttachments} attachments reached for this assignment.`);
       return;
     }
-    setError("");
     setUploading(true);
     try {
       const form = new FormData();
@@ -115,7 +115,7 @@ export function StudentSubmissionEditor({
       const res = await fetch("/api/academic/files/upload", { method: "POST", body: form });
       const json = (await res.json().catch(() => ({}))) as UploadedDoc & { error?: string };
       if (!res.ok || !json.storagePath) {
-        setError(json.error || "File upload failed. You can retry.");
+        toast.error(json.error || "File upload failed. You can retry.");
         return;
       }
 
@@ -130,8 +130,9 @@ export function StudentSubmissionEditor({
           isHandwritten,
         },
       ]);
+      toast.success(`"${json.fileName ?? file.name}" uploaded.`);
     } catch {
-      setError("Network error during upload. Please retry.");
+      toast.error("Network error during upload. Please retry.");
     } finally {
       setUploading(false);
     }
@@ -146,7 +147,6 @@ export function StudentSubmissionEditor({
   async function handleSubmit() {
     if (submitting || isLocked) return;
     setSubmitting(true);
-    setError("");
     try {
       const res = await submitAssignmentAction({
         assignmentId,
@@ -157,7 +157,7 @@ export function StudentSubmissionEditor({
         files,
       });
       if (!res.ok) {
-        setError(res.error);
+        toast.error(res.error);
         return;
       }
       setReceipt({
@@ -170,7 +170,7 @@ export function StudentSubmissionEditor({
         lecturerRemarks: null,
       });
     } catch {
-      setError("Network error while submitting. Your draft is saved — tap Submit again.");
+      toast.error("Network error while submitting. Your draft is saved — tap Submit again.");
     } finally {
       setSubmitting(false);
     }
@@ -377,12 +377,6 @@ export function StudentSubmissionEditor({
         title="Capture Handwritten Answer"
         description="Frame your handwritten page clearly in good lighting."
       />
-
-      {error ? (
-        <p className="notice warning" role="alert">
-          {error}
-        </p>
-      ) : null}
 
       <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-[#eee7e3] bg-white/95 p-3 shadow-[0_8px_30px_rgba(17,19,24,0.08)] backdrop-blur">
         <button type="button" disabled={submitting} onClick={() => void handleSubmit()} className="button-primary">

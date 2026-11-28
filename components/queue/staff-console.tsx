@@ -6,25 +6,27 @@ import { useLive } from "@/lib/realtime/use-live";
 import { consoleSchema,operationSchema,type QueueConsole,type OperationInput } from "@/lib/validation/operations";
 import { runQueueOperation } from "@/app/dashboard/queues/[queueId]/actions";
 import { StatCard,StatusPill,duration } from "@/components/ui/workspace";
+import { useToast } from "@/components/ui/toast";
 import { captureAnalytics } from "@/lib/analytics/client";
 import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
 export function StaffConsole({initial,manager}:{initial:QueueConsole;manager:boolean}){
- const [queue,setQueue]=useState(initial),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[retry,setRetry]=useState<OperationInput|null>(null),[confirm,setConfirm]=useState<{operation:'no_show'|'cancel';ticketId:string;number:string}|null>(null);
+ const [queue,setQueue]=useState(initial),[busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState<OperationInput|null>(null),[confirm,setConfirm]=useState<{operation:'no_show'|'cancel';ticketId:string;number:string}|null>(null);
+ const toast=useToast();
  const running=useRef(false);const storageKey=`queuezero-action:${initial.queue_id}`;const mounted=useRef(true);
  useEffect(()=>{mounted.current=true;let saved:string|null=null;try{saved=sessionStorage.getItem(storageKey)}catch{/* Storage may be disabled. */}if(saved){try{const value:unknown=JSON.parse(saved);const parsed=operationSchema.safeParse(value);if(parsed.success&&parsed.data.queueId===initial.queue_id)queueMicrotask(()=>{if(mounted.current)setRetry(parsed.data)})}catch{try{sessionStorage.removeItem(storageKey)}catch{/* Storage may be disabled. */}}}return()=>{mounted.current=false}},[storageKey,initial.queue_id]);
  const refresh=useCallback(async()=>{try{const response=await fetch(`/api/queues/${initial.queue_id}`,{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error();const parsed=consoleSchema.parse(await response.json());if(mounted.current){setQueue(parsed);setError('')}}catch{if(mounted.current)setError('Live connection interrupted. Your last snapshot is shown. Reconnecting…')}},[initial.queue_id]);
  const live=useLive(`queue:${initial.queue_id}`,()=>{void refresh()},true);
  async function operate(operation:OperationInput['operation'],ticketId?:string,saved?:OperationInput){
-  if(running.current)return;running.current=true;setBusy(true);setMessage('');setConfirm(null);
+  if(running.current)return;running.current=true;setBusy(true);setConfirm(null);
   const input=saved??{queueId:queue.queue_id,requestId:crypto.randomUUID(),operation,...(ticketId?{ticketId}:{})};
   try{sessionStorage.setItem(storageKey,JSON.stringify(input))}catch{/* In-memory nonce still protects this session's retries. */}
-  try{const r=await runQueueOperation(input);if(r.ok&&input.operation==='call_next')captureAnalytics(ANALYTICS_EVENTS.queueCallNext);if(r.ok&&input.operation==='complete')captureAnalytics(ANALYTICS_EVENTS.queueServiceCompleted);if(r.ok&&input.operation==='no_show')captureAnalytics(ANALYTICS_EVENTS.queueCustomerNoShow);if(r.ok&&input.operation==='cancel')captureAnalytics(ANALYTICS_EVENTS.queueCustomerCancelled);setMessage(r.message);if(r.retry)setRetry(input);else{setRetry(null);try{sessionStorage.removeItem(storageKey)}catch{/* The acknowledged operation is complete. */}};await refresh()}
-  catch{setRetry(input);setMessage('We couldn’t confirm that action. Retry it safely using the button below.')}
+  try{const r=await runQueueOperation(input);if(r.ok&&input.operation==='call_next')captureAnalytics(ANALYTICS_EVENTS.queueCallNext);if(r.ok&&input.operation==='complete')captureAnalytics(ANALYTICS_EVENTS.queueServiceCompleted);if(r.ok&&input.operation==='no_show')captureAnalytics(ANALYTICS_EVENTS.queueCustomerNoShow);if(r.ok&&input.operation==='cancel')captureAnalytics(ANALYTICS_EVENTS.queueCustomerCancelled);if(r.ok)toast.success(r.message);else toast.error(r.message);if(r.retry)setRetry(input);else{setRetry(null);try{sessionStorage.removeItem(storageKey)}catch{/* The acknowledged operation is complete. */}};await refresh()}
+  catch{setRetry(input);toast.error('We couldn’t confirm that action. Retry it safely using the button below.')}
   finally{running.current=false;setBusy(false)}
  }
  const blocked=busy||!!retry;
  return <div className="staff-console"><div className="console-toolbar"><StatusPill status={queue.status}/><span className="live-indicator"><i className={live?'connected':''}/>{live?'Live · synced':'Checking every 15 seconds'}</span><button className="button-quiet" onClick={()=>void refresh()} aria-label="Refresh queue"><RefreshCw size={17}/></button></div>
- {error&&<p role="alert" className="notice warning">{error}</p>}{message&&<p role="status" className="notice">{message}</p>}
+ {error&&<p role="alert" className="notice warning">{error}</p>}
  {retry&&<div className="notice warning"><p>An action is waiting for confirmation. Retrying will not call another customer.</p><button className="button-primary" disabled={busy} onClick={()=>void operate(retry.operation,retry.ticketId,retry)}>{busy?'Checking…':'Retry last action'}</button></div>}
  <div className="metrics-grid"><StatCard label="Waiting now" value={queue.waiting.length} icon={<Users size={18}/>}/><StatCard label="Served today" value={queue.served_today} icon={<Check size={18}/>}/><StatCard label="Service estimate" value={duration(queue.average_service_seconds)} icon={<Clock3 size={18}/>}/><StatCard label="No-shows today" value={queue.no_shows_today} icon={<UserRound size={18}/>}/></div>
  <div className="console-grid"><section className="serving-card"><p className="eyebrow">{queue.serving?'NOW SERVING':'READY WHEN YOU ARE'}</p><div className="serving-number">{queue.serving?.display_number??'—'}</div><h2>{queue.serving?.customer_name??'Your next customer awaits.'}</h2><p>{queue.serving?'Give them your full attention. Complete their visit before calling next.':queue.waiting.length?'Call the first person in the waiting line.':'Share your queue QR code to welcome your first customer.'}</p>

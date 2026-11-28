@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { ArrowRight, Camera, CheckCircle2, CreditCard, Download, Eye, FileText, Plus, ShieldCheck, Trash2, UserCheck } from "lucide-react";
 import { DynamicCameraModal } from "@/components/school/dynamic-camera-modal";
 import { StepIndicator } from "@/components/ui/flow";
+import { useToast } from "@/components/ui/toast";
 import { submitGuestAssignmentAction, verifyGuestStudentForAssignment } from "@/lib/academic/guest-actions";
 import { formatNgnFromMinor } from "@/lib/academic/allowance-ledger";
 
@@ -87,19 +88,18 @@ export function GuestSubmissionPortal({
   const [cameraOpen, setCameraOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [paying, setPaying] = useState(false);
-  const [error, setError] = useState("");
+  const toast = useToast();
   const [receipt, setReceipt] = useState<{ reference: string; submittedAt: string; isLate: boolean } | null>(null);
   const requestIdRef = useRef<string>(crypto.randomUUID());
 
   async function handleVerify() {
     setVerifying(true);
-    setError("");
     const res = await verifyGuestStudentForAssignment({ token, matricNumber, referralCode });
     setVerifying(false);
     if (!res.ok) {
       setStudent(null);
       setAllowance(null);
-      setError(res.error);
+      toast.error(res.error);
       return;
     }
     setStudent(res.student);
@@ -109,10 +109,9 @@ export function GuestSubmissionPortal({
   async function handleFileUpload(file: File) {
     if (!student) return;
     if (files.length >= maxAttachments) {
-      setError(`Maximum of ${maxAttachments} attachments reached.`);
+      toast.error(`Maximum of ${maxAttachments} attachments reached.`);
       return;
     }
-    setError("");
     setUploading(true);
     try {
       const fd = new FormData();
@@ -122,12 +121,13 @@ export function GuestSubmissionPortal({
       const res = await fetch("/api/academic/files/upload", { method: "POST", body: fd });
       const json = (await res.json().catch(() => ({}))) as UploadedFileItem & { error?: string };
       if (!res.ok || !json.storagePath) {
-        setError(json.error ?? "File upload failed. Please retry.");
+        toast.error(json.error ?? "File upload failed. Please retry.");
         return;
       }
       setFiles((prev) => [...prev, { ...json, pageOrder: prev.length + 1 }]);
+      toast.success(`"${json.fileName ?? file.name}" uploaded.`);
     } catch {
-      setError("Network error while uploading file. Please retry.");
+      toast.error("Network error while uploading file. Please retry.");
     } finally {
       setUploading(false);
     }
@@ -136,7 +136,6 @@ export function GuestSubmissionPortal({
   async function startPaystackPayment() {
     if (!student) return;
     setPaying(true);
-    setError("");
     try {
       const res = await fetch("/api/academic/payments/initialize", {
         method: "POST",
@@ -145,12 +144,12 @@ export function GuestSubmissionPortal({
       });
       const json = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!res.ok || !json.url) {
-        setError(json.error ?? "Could not start Paystack payment.");
+        toast.error(json.error ?? "Could not start Paystack payment.");
         return;
       }
       location.assign(json.url);
     } catch {
-      setError("Network error while starting Paystack checkout.");
+      toast.error("Network error while starting Paystack checkout.");
     } finally {
       setPaying(false);
     }
@@ -159,7 +158,6 @@ export function GuestSubmissionPortal({
   async function handleSubmit() {
     if (!student || submitting) return;
     setSubmitting(true);
-    setError("");
     const res = await submitGuestAssignmentAction({
       token,
       studentId: student.id,
@@ -170,7 +168,7 @@ export function GuestSubmissionPortal({
     });
     setSubmitting(false);
     if (!res.ok) {
-      setError(res.error);
+      toast.error(res.error);
       return;
     }
     setReceipt({ reference: res.reference, submittedAt: res.submittedAt, isLate: res.isLate });
@@ -449,12 +447,6 @@ export function GuestSubmissionPortal({
             </button>
           </section>
         )
-      ) : null}
-
-      {error ? (
-        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800">
-          {error}
-        </p>
       ) : null}
 
       <p className="flex items-center justify-center gap-2 text-xs text-neutral-500">

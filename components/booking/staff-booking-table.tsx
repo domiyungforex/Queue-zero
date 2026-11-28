@@ -10,7 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { StaffBookingItem } from "@/lib/booking/staff-actions";
-import { FeedbackNotice } from "@/components/school/feedback-notice";
+import { useToast } from "@/components/ui/toast";
 import {
   staffCheckInBooking,
   staffCancelBooking,
@@ -36,11 +36,10 @@ type Props = {
 export function StaffBookingTable({ bookings: initial, total }: Props) {
   const [bookings, setBookings] = useState(initial);
   const [isPending, startTransition] = useTransition();
-  const [message, setMessage] = useState("");
+  const toast = useToast();
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   function handleAction(action: "check_in" | "cancel" | "no_show", bookingId: string) {
-    setMessage("");
     startTransition(async () => {
       let result: { ok: boolean; message: string };
       if (action === "check_in") {
@@ -50,7 +49,8 @@ export function StaffBookingTable({ bookings: initial, total }: Props) {
       } else {
         result = await staffMarkNoShow(bookingId);
       }
-      setMessage(result.message);
+      if (result.ok) toast.success(result.message);
+      else toast.error(result.message);
       if (result.ok) {
         setExpandedId(null);
         // Optimistic update
@@ -82,12 +82,6 @@ export function StaffBookingTable({ bookings: initial, total }: Props) {
 
   return (
     <div>
-      {message && (
-        <div style={{ marginBottom: 16 }}>
-          <FeedbackNotice ok={!message.toLowerCase().includes("fail") && !message.toLowerCase().includes("error")} message={message} />
-        </div>
-      )}
-
       <div style={{ overflowX: "auto" }}>
         <table
           style={{
