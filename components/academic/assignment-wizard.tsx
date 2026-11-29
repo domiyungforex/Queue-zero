@@ -11,7 +11,9 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Copy,
   FileText,
+  ExternalLink,
   Plus,
   Sparkles,
   Trash2,
@@ -19,8 +21,18 @@ import {
   X,
 } from "lucide-react";
 import { CustomDropdown } from "@/components/ui/custom-dropdown";
+import { useToast } from "@/components/ui/toast";
 import { DynamicCameraModal } from "@/components/school/dynamic-camera-modal";
-import { createAssignmentAction, updateAssignmentAction } from "@/lib/academic/actions";
+import {
+  createAssignmentAction,
+  generateAssignmentQuestionsAction,
+  getAssignmentShareLinkAction,
+  updateAssignmentAction,
+} from "@/lib/academic/actions";
+import {
+  mapGeneratedDraftToQuestionDrafts,
+  mergeGeneratedQuestionDrafts,
+} from "@/lib/academic/generated-questions";
 import type { SmartAssignmentExtraction } from "@/lib/academic/ingestion";
 import {
   ASSIGNMENT_CATEGORIES,
@@ -148,12 +160,25 @@ export function AssignmentWizard({
   initialData?: InitialAssignmentData;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [ingesting, setIngesting] = useState(false);
   const [smartPrompt, setSmartPrompt] = useState("");
+  // AI topic generation (Step 2)
+  const [aiTopic, setAiTopic] = useState("");
+  const [aiDifficulty, setAiDifficulty] = useState<"EASY" | "MEDIUM" | "HARD">("MEDIUM");
+  const [aiCount, setAiCount] = useState(5);
+  const [aiTypes, setAiTypes] = useState<Array<"MCQ" | "TRUE_FALSE" | "SHORT_ANSWER" | "LONG_ANSWER" | "ESSAY" | "MATH">>([
+    "MCQ",
+    "SHORT_ANSWER",
+  ]);
+  const [generating, setGenerating] = useState(false);
+  // Set after a successful publish so the student share link is shown immediately
+  const [publishedShare, setPublishedShare] = useState<{ assignmentId: string; url: string } | null>(null);
+  const [copiedShare, setCopiedShare] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [extractionReport, setExtractionReport] = useState<SmartAssignmentExtraction | null>(null);
 
@@ -250,7 +275,7 @@ export function AssignmentWizard({
         error?: string;
       };
       if (!res.ok || !json.storagePath) {
-        setError(json.error ?? "Document upload failed.");
+        toast.error(json.error ?? "Document upload failed.");
         return;
       }
       setAttachments((prev) => [
@@ -268,7 +293,7 @@ export function AssignmentWizard({
         },
       ]);
     } catch {
-      setError("Network error while uploading document.");
+      toast.error("Network error while uploading document.");
     } finally {
       setUploadingAttachment(false);
     }
@@ -297,7 +322,7 @@ export function AssignmentWizard({
         extraction?: SmartAssignmentExtraction;
       };
       if (!res.ok || !json.extraction) {
-        setError(json.error ?? "Could not extract assignment content.");
+        toast.error(json.error ?? "Could not extract assignment content.");
         return;
       }
       const ex = json.extraction;
@@ -341,9 +366,68 @@ export function AssignmentWizard({
         );
       }
     } catch {
-      setError("Smart autofill failed. You can continue manually.");
+      toast.error("Smart autofill failed. You can continue manually.");
     } finally {
       setIngesting(false);
+    }
+  }
+
+  async function generateWithAi() {
+    const topic = (aiTopic || title).trim();
+    if (!topic) {
+      toast.error("Enter a topic (or an assignment title) for TuRnMaRk AI to generate from.");
+      return;
+    }
+    setGenerating(true);
+    setError("");
+    try {
+      const courseCode =
+        courseMode === "catalog"
+          ? courses.find((c) => c.id === courseId)?.code
+          : manualCourseCode.trim() || undefined;
+      const res = await generateAssignmentQuestionsAction({
+        topic,
+        courseCode,
+        difficulty: aiDifficulty,
+        count: aiCount,
+        questionTypes: aiTypes.length > 0 ? aiTypes : ["SHORT_ANSWER"],
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      const drafts = mapGeneratedDraftToQuestionDrafts({
+        title: res.title,
+        markingInstructions: res.markingInstructions,
+        questions: res.questions,
+      }).map((d) => ({ ...d, id: crypto.randomUUID() }));
+      if (drafts.length === 0) {
+        toast.error("TuRnMaRk AI returned no usable questions. Try a more specific topic.");
+        return;
+      }
+      setQuestions((prev) => mergeGeneratedQuestionDrafts(prev, drafts));
+      if (!title.trim() && res.title.trim()) setTitle(res.title.trim());
+      if (!markingInstructions.trim() && res.markingInstructions.trim()) {
+        setMarkingInstructions(res.markingInstructions.trim());
+      }
+      toast.success(
+        `${drafts.length} question(s) generated by TuRnMaRk AI. Review and edit them below — nothing is published yet.`,
+      );
+    } catch {
+      toast.error("Question generation failed. Please try again.");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function copyShareLink() {
+    if (!publishedShare) return;
+    try {
+      await navigator.clipboard.writeText(publishedShare.url);
+      setCopiedShare(true);
+      toast.success("Student submission link copied.");
+    } catch {
+      toast.error("Could not copy automatically — select the link and copy it manually.");
     }
   }
 
@@ -451,16 +535,41 @@ export function AssignmentWizard({
           ? await updateAssignmentAction(payload)
           : await createAssignmentAction(payload);
       if (!res.ok) {
-        setError(res.error);
+        toast.error(res.error);
         if ("fieldErrors" in res && res.fieldErrors) {
           setFieldErrors(res.fieldErrors);
         }
         return;
       }
+      toast.success(
+        mode === "edit"
+          ? "Assignment updated."
+          : publishNow
+            ? "Assignment created and published."
+            : "Assignment saved as draft.",
+      );
+      if (publishNow) {
+        // Show the student share link immediately instead of making the
+        // lecturer hunt for it on the assignments dashboard afterwards.
+        try {
+          const share = await getAssignmentShareLinkAction(res.assignmentId);
+          if (share.ok) {
+            setCopiedShare(false);
+            setPublishedShare({
+              assignmentId: res.assignmentId,
+              url: `${window.location.origin}${share.guestPath}`,
+            });
+            router.refresh();
+            return;
+          }
+        } catch {
+          // Fall through to the assignment page, where the link also lives.
+        }
+      }
       router.push(`/dashboard/academic/assignments/${res.assignmentId}`);
       router.refresh();
     } catch {
-      setError("Could not save assignment. Check your inputs and try again.");
+      toast.error("Could not save assignment. Check your inputs and try again.");
     } finally {
       setBusy(false);
     }
@@ -632,6 +741,44 @@ export function AssignmentWizard({
         <p className="notice warning" role="alert">
           {error}
         </p>
+      ) : null}
+
+      {publishedShare ? (
+        <section className="panel border-emerald-200 bg-emerald-50 p-5 space-y-3" aria-label="Published — student share link">
+          <div className="flex items-center gap-2 font-bold text-emerald-900">
+            <CheckCircle2 size={18} aria-hidden="true" />
+            Published — send this link to your students
+          </div>
+          <p className="text-sm text-emerald-800">
+            Students open the link, verify with their matriculation number, and submit — no account needed.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              readOnly
+              value={publishedShare.url}
+              aria-label="Student submission link"
+              onFocus={(e) => e.target.select()}
+              className="min-h-11 flex-1 rounded-xl border border-emerald-200 bg-white px-3.5 text-sm text-[#111318]"
+            />
+            <button type="button" onClick={() => void copyShareLink()} className="button-primary">
+              <Copy size={16} aria-hidden="true" />
+              {copiedShare ? "Copied" : "Copy link"}
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => router.push(`/dashboard/academic/assignments/${publishedShare.assignmentId}`)}
+              className="button-secondary"
+            >
+              <ExternalLink size={16} aria-hidden="true" />
+              Open assignment
+            </button>
+            <button type="button" onClick={() => setPublishedShare(null)} className="button-secondary">
+              Dismiss
+            </button>
+          </div>
+        </section>
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px] lg:items-start">
@@ -969,6 +1116,81 @@ export function AssignmentWizard({
 
         {step === 2 ? (
           <div className="space-y-6">
+            <section className="rounded-2xl border border-[#ffd9ca] bg-[#fffaf7] p-5 space-y-4" aria-label="Generate questions with TuRnMaRk AI">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-bold text-[#111318]">
+                  <Sparkles size={18} className="text-[#ff6b2b]" aria-hidden="true" />
+                  Generate with TuRnMaRk AI
+                </div>
+                <span className="text-xs text-neutral-600">Topic in — questions, answer keys &amp; draft marking instructions out</span>
+              </div>
+              <label className="block text-sm font-bold text-[#111318]">
+                Topic
+                <input
+                  value={aiTopic}
+                  onChange={(e) => setAiTopic(e.target.value)}
+                  placeholder={title.trim() ? `Topic (defaults to “${title.trim()}”)` : "e.g. Photosynthesis and cellular respiration"}
+                  className="mt-1.5 min-h-12 w-full rounded-xl border border-black/15 bg-white px-3.5 text-base"
+                />
+              </label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <CustomDropdown
+                  label="Difficulty"
+                  value={aiDifficulty}
+                  onChange={(val) => setAiDifficulty(val as "EASY" | "MEDIUM" | "HARD")}
+                  options={[
+                    { value: "EASY", label: "Easy" },
+                    { value: "MEDIUM", label: "Medium" },
+                    { value: "HARD", label: "Hard" },
+                  ]}
+                />
+                <label className="block text-sm font-bold text-[#111318]">
+                  Number of questions (1–20)
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={aiCount}
+                    onChange={(e) => setAiCount(Math.min(20, Math.max(1, Number(e.target.value) || 1)))}
+                    className="mt-1.5 min-h-12 w-full rounded-xl border border-black/15 bg-white px-3.5 text-base"
+                  />
+                </label>
+              </div>
+              <fieldset>
+                <legend className="text-sm font-bold text-[#111318]">Question types</legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(["MCQ", "TRUE_FALSE", "SHORT_ANSWER", "LONG_ANSWER", "ESSAY", "MATH"] as const).map((t) => {
+                    const selected = aiTypes.includes(t);
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() =>
+                          setAiTypes((prev) => (selected ? prev.filter((x) => x !== t) : [...prev, t]))
+                        }
+                        className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                          selected
+                            ? "border-[#ff6b2b] bg-[#ff6b2b] text-white"
+                            : "border-black/15 bg-white text-neutral-600 hover:border-black/30"
+                        }`}
+                      >
+                        {t.replaceAll("_", " ")}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" disabled={generating} onClick={() => void generateWithAi()} className="button-primary">
+                  <Sparkles size={16} aria-hidden="true" />
+                  {generating ? "TuRnMaRk AI is generating…" : "Generate questions"}
+                </button>
+                <span className="text-xs text-neutral-600">
+                  Generated questions appear below for you to review and edit. Nothing is published until you approve it in Step 5.
+                </span>
+              </div>
+            </section>
             {questions.map((q, index) => (
               <div key={q.id} className="rounded-2xl border border-black/10 bg-[#fffaf7] p-5 space-y-4">
                 <div className="flex items-center justify-between">

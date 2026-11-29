@@ -178,6 +178,8 @@ describe("Anthropic Claude primary AI provider", () => {
         {
           type: "text",
           text: JSON.stringify({
+            title: "Newtonian Mechanics — Class Test",
+            markingInstructions: "Award full marks only for answers with correct SI units.",
             questions: [
               {
                 questionType: "MCQ",
@@ -205,7 +207,43 @@ describe("Anthropic Claude primary AI provider", () => {
     });
     expect(gen.ok).toBe(true);
     if (gen.ok) {
-      expect(gen.questions[0]?.acceptedAnswers).toEqual(["Newton"]);
+      expect(gen.draft.questions[0]?.acceptedAnswers).toEqual(["Newton"]);
+      expect(gen.draft.title).toBe("Newtonian Mechanics — Class Test");
+      expect(gen.draft.markingInstructions).toContain("correct SI units");
+    }
+  });
+
+  it("still generates when the model omits the optional title and marking instructions", async () => {
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test-key";
+    createMock.mockResolvedValueOnce({
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            questions: [
+              {
+                questionType: "SHORT_ANSWER",
+                prompt: "Define velocity.",
+                marks: 5,
+              },
+            ],
+          }),
+        },
+      ],
+      usage: { input_tokens: 40, output_tokens: 30 },
+    });
+
+    const gen = await generateQuestionsWithClaude({
+      topic: "Kinematics",
+      difficulty: "MEDIUM",
+      count: 1,
+      questionTypes: ["SHORT_ANSWER"],
+    });
+    expect(gen.ok).toBe(true);
+    if (gen.ok) {
+      expect(gen.draft.title).toBe("");
+      expect(gen.draft.markingInstructions).toBe("");
+      expect(gen.draft.questions).toHaveLength(1);
     }
   });
 

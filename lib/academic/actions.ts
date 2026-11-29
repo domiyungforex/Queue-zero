@@ -14,6 +14,7 @@ import { loadFeeConfig } from "./guest-actions";
 import { computeLetterGrade, gradeObjectiveSubmission, type ObjectiveQuestionKey } from "./marking";
 import { analyzeSubmissionSimilarity, assessAiWritingRisk } from "./integrity";
 import { evaluateSubjectiveAnswerWithClaude, generateQuestionsWithClaude } from "@/lib/ai/anthropic";
+import { draftMarkingInstructions } from "./generated-questions";
 import { readPrivateImage } from "@/lib/storage/store-image";
 import { extractTextFromDocxBuffer } from "./ingestion";
 
@@ -1279,7 +1280,13 @@ export async function generateAssignmentQuestionsAction(input: {
   if (!res.ok) {
     return { ok: false as const, error: res.error };
   }
-  return { ok: true as const, questions: res.questions, usage: res.usage };
+  return {
+    ok: true as const,
+    questions: res.draft.questions,
+    title: res.draft.title,
+    markingInstructions: draftMarkingInstructions(res.draft),
+    usage: res.usage,
+  };
 }
 
 export async function suggestAiMarkingForSubmissionAction(input: {

@@ -7,6 +7,7 @@ import {
   Layers,
   Plus,
   ShieldAlert,
+  Sparkles,
   UsersRound,
 } from "lucide-react";
 import { getAcademicOverview } from "@/lib/academic/data";
@@ -23,6 +24,13 @@ export default async function AcademicOverviewPage() {
       description: "Create, publish, and manage homework, practicals, essays, and assessments.",
       icon: BookOpen,
       badge: `${stats.totalAssignments} total`,
+    },
+    {
+      href: "/dashboard/academic/assistant",
+      title: "Lecturer AI Assistant",
+      description: "Ask in plain language for test scores, attendance and rosters from your own courses.",
+      icon: Sparkles,
+      badge: "Your courses only",
     },
     {
       href: "/dashboard/academic/gradebook",
