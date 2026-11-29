@@ -9,6 +9,8 @@ import { createJoinSupabaseClient } from "@/lib/db/join-server";
 import { createUserSupabaseClient } from "@/lib/db/server";
 import { archiveAssignmentSchema, createAssignmentSchema, deleteAssignmentSchema, updateAssignmentSchema } from "./types";
 import { signAssignmentGuestToken } from "./distribution";
+import { evaluateStudentAllowance, type FeeCategory } from "./allowance-ledger";
+import { loadFeeConfig } from "./guest-actions";
 import { computeLetterGrade, gradeObjectiveSubmission, type ObjectiveQuestionKey } from "./marking";
 import { analyzeSubmissionSimilarity, assessAiWritingRisk } from "./integrity";
 import { evaluateSubjectiveAnswerWithClaude, generateQuestionsWithClaude } from "@/lib/ai/anthropic";
@@ -23,6 +25,10 @@ function academicDb() {
       select: (cols: string, opts?: { count?: "exact"; head?: boolean }) => {
         eq: (c: string, v: unknown) => {
           eq: (c2: string, v2: unknown) => {
+            eq: (c3: string, v3: unknown) => {
+              maybeSingle: () => DbResult<Record<string, unknown>>;
+              order: (c4: string, opts?: { ascending: boolean }) => DbResult<Record<string, unknown>[]>;
+            };
             maybeSingle: () => DbResult<Record<string, unknown>>;
             order: (c3: string, opts?: { ascending: boolean }) => DbResult<Record<string, unknown>[]>;
           } & DbResult<Record<string, unknown>[]>;
@@ -314,18 +320,22 @@ export async function saveSubmissionDraftAction(input: {
   }
 
   const db = academicDb();
-  const { data: existing } = await db
+  // A student may have several attempts for one assignment. The editable
+  // row (DRAFT, or RETURNED for correction) is the one autosave writes to;
+  // a completed attempt is never edited — a new draft opens the next
+  // attempt instead of rejecting the save.
+  const { data: attemptRows } = await db
     .from("assignment_submissions")
-    .select("id,status")
+    .select("id,status,attempt_number")
     .eq("assignment_id", input.assignmentId)
     .eq("student_id", input.studentId)
-    .maybeSingle();
+    .order("attempt_number", { ascending: false });
+  const attempts = attemptRows ?? [];
+  const existing = attempts.find((r) => ["DRAFT", "RETURNED"].includes(String(r.status))) ?? null;
+  const maxAttempt = attempts.reduce((m, r) => Math.max(m, Number(r.attempt_number ?? 0)), 0);
 
   const now = new Date().toISOString();
   if (existing?.id) {
-    if (existing.status !== "DRAFT" && existing.status !== "RETURNED") {
-      return { ok: false as const, error: "Assignment has already been submitted." };
-    }
     await db
       .from("assignment_submissions")
       .update({
@@ -349,7 +359,7 @@ export async function saveSubmissionDraftAction(input: {
       submission_reference: ref,
       request_id: randomUUID(),
       status: "DRAFT",
-      attempt_number: 1,
+      attempt_number: maxAttempt + 1,
       text_content: input.textContent,
       answers_json: input.answers,
       last_autosaved_at: now,
@@ -377,7 +387,7 @@ export async function submitAssignmentAction(input: {
   const db = academicDb();
   const { data: assignment } = await db
     .from("assignments")
-    .select("id,course_id,status,due_at,closes_at,late_policy,marking_mode,release_marks_immediately")
+    .select("id,course_id,status,due_at,closes_at,late_policy,marking_mode,release_marks_immediately,fee_category")
     .eq("id", input.assignmentId)
     .eq("organization_id", membership.businessId)
     .maybeSingle();
@@ -415,15 +425,59 @@ export async function submitAssignmentAction(input: {
     };
   }
 
-  const { data: existingDraft } = await db
+  // Repeat submissions: a completed attempt no longer blocks the student.
+  // The editable row (DRAFT, or RETURNED for correction) is submitted in
+  // place; anything else opens a new attempt with the next attempt_number.
+  const { data: attemptRows } = await db
     .from("assignment_submissions")
-    .select("id,submission_reference,status")
+    .select("id,submission_reference,status,attempt_number")
     .eq("assignment_id", input.assignmentId)
     .eq("student_id", input.studentId)
-    .maybeSingle();
+    .order("attempt_number", { ascending: false });
+  const attempts = attemptRows ?? [];
+  const existingDraft = attempts.find((r) => ["DRAFT", "RETURNED"].includes(String(r.status))) ?? null;
+  const maxAttempt = attempts.reduce((m, r) => Math.max(m, Number(r.attempt_number ?? 0)), 0);
 
-  if (existingDraft?.id && !["DRAFT", "RETURNED"].includes(String(existingDraft.status))) {
-    return { ok: false as const, error: "You have already submitted this assignment." };
+  // Same free-allowance rule as the guest flow: a first submission of an
+  // attempt consumes allowance and is blocked once it is exhausted. A
+  // RETURNED correction resubmits an attempt that already consumed its
+  // allowance, so it is neither re-checked nor re-charged.
+  const isCorrection = existingDraft?.status === "RETURNED";
+  let allowance: ReturnType<typeof evaluateStudentAllowance> | null = null;
+  let allowanceRow: { free_used?: unknown; sponsored_credits?: unknown } | null = null;
+  let paidRow: { id?: unknown } | null = null;
+  if (!isCorrection) {
+    const [allowanceRes, paidRes, config] = await Promise.all([
+      db
+        .from("student_submission_allowances")
+        .select("free_used,sponsored_credits")
+        .eq("organization_id", membership.businessId)
+        .eq("student_id", input.studentId)
+        .maybeSingle(),
+      db
+        .from("assignment_payments")
+        .select("id,status")
+        .eq("assignment_id", input.assignmentId)
+        .eq("student_id", input.studentId)
+        .eq("status", "PAID")
+        .maybeSingle(),
+      loadFeeConfig(membership.businessId),
+    ]);
+    allowanceRow = allowanceRes.data;
+    paidRow = paidRes.data;
+    allowance = evaluateStudentAllowance({
+      freeUsed: Number(allowanceRes.data?.free_used ?? 0),
+      sponsoredCredits: Number(allowanceRes.data?.sponsored_credits ?? 0),
+      hasPaidCreditForAssignment: Boolean(paidRes.data?.id),
+      feeCategory: String(assignment.fee_category ?? "STANDARD") as FeeCategory,
+      config,
+    });
+    if (allowance.requiresPayment) {
+      return {
+        ok: false as const,
+        error: "Free submission allowance exhausted. Complete payment before submitting.",
+      };
+    }
   }
 
   // Run objective auto-marking
@@ -496,7 +550,7 @@ export async function submitAssignmentAction(input: {
         submission_reference: ref,
         request_id: input.requestId,
         status: finalStatus,
-        attempt_number: 1,
+        attempt_number: maxAttempt + 1,
         text_content: input.textContent,
         answers_json: input.answers,
         is_late: isLate,
@@ -568,6 +622,39 @@ export async function submitAssignmentAction(input: {
       },
       { onConflict: "submission_id" },
     );
+  }
+
+  // Consume free allowance or sponsored credit ONLY after the submission
+  // has persisted — identical accounting to the guest flow. Corrections
+  // (allowance === null) were already charged on their first submission.
+  if (allowance?.paymentSource === "FREE_ALLOWANCE") {
+    await db.from("student_submission_allowances").upsert(
+      {
+        organization_id: membership.businessId,
+        student_id: input.studentId,
+        free_used: Number(allowanceRow?.free_used ?? 0) + 1,
+        sponsored_credits: Number(allowanceRow?.sponsored_credits ?? 0),
+        updated_at: submittedAt,
+      },
+      { onConflict: "organization_id,student_id" },
+    );
+  } else if (allowance?.paymentSource === "SPONSORED_CREDIT") {
+    await db.from("student_submission_allowances").upsert(
+      {
+        organization_id: membership.businessId,
+        student_id: input.studentId,
+        free_used: Number(allowanceRow?.free_used ?? 0),
+        sponsored_credits: Math.max(0, Number(allowanceRow?.sponsored_credits ?? 0) - 1),
+        updated_at: submittedAt,
+      },
+      { onConflict: "organization_id,student_id" },
+    );
+  } else if (allowance?.paymentSource === "PAID_CREDIT" && paidRow?.id) {
+    await db
+      .from("assignment_payments")
+      .update({ consumed_submission_id: submissionId })
+      .eq("id", paidRow.id)
+      .eq("organization_id", membership.businessId);
   }
 
   revalidatePath(`/dashboard/academic/student/${input.assignmentId}`);
