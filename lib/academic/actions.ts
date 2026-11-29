@@ -14,6 +14,7 @@ import { loadFeeConfig } from "./guest-actions";
 import { computeLetterGrade, gradeObjectiveSubmission, type ObjectiveQuestionKey } from "./marking";
 import { analyzeSubmissionSimilarity, assessAiWritingRisk } from "./integrity";
 import { evaluateSubjectiveAnswerWithClaude, generateQuestionsWithClaude } from "@/lib/ai/anthropic";
+import { gatherResearchSources, type ResearchSource } from "@/lib/ai/research";
 import { draftMarkingInstructions } from "./generated-questions";
 import { readPrivateImage } from "@/lib/storage/store-image";
 import { extractTextFromDocxBuffer } from "./ingestion";
@@ -1260,6 +1261,13 @@ export async function generateAssignmentQuestionsAction(input: {
   questionTypes: Array<
     "MCQ" | "TRUE_FALSE" | "SHORT_ANSWER" | "LONG_ANSWER" | "ESSAY" | "MATH"
   >;
+  /**
+   * When true, the server first gathers web research sources for the topic
+   * (lib/ai/research) and grounds the generated questions in them. When
+   * research is requested but unavailable, generation falls back to the
+   * topic alone and researchNote says so plainly.
+   */
+  research?: boolean;
 }) {
   const membership = await requireBusinessMembership();
   if (!isStaffRole(membership.role)) {
@@ -1269,12 +1277,26 @@ export async function generateAssignmentQuestionsAction(input: {
     return { ok: false as const, error: "Enter a topic for question generation." };
   }
 
+  let sources: ResearchSource[] = [];
+  let researchNote: string | null = null;
+  if (input.research) {
+    const outcome = await gatherResearchSources(input.topic.trim());
+    if (outcome.ok) {
+      sources = outcome.sources;
+      researchNote = `Questions were grounded in ${sources.length} web source(s) — review the sources below before approving.`;
+    } else {
+      researchNote =
+        "Web research was unavailable — questions were generated from the topic alone.";
+    }
+  }
+
   const res = await generateQuestionsWithClaude({
     topic: input.topic.trim(),
     courseCode: input.courseCode?.trim(),
     difficulty: input.difficulty,
     count: Math.min(20, Math.max(1, Number(input.count || 5))),
     questionTypes: input.questionTypes.length > 0 ? input.questionTypes : ["SHORT_ANSWER"],
+    sources,
   });
 
   if (!res.ok) {
@@ -1286,6 +1308,8 @@ export async function generateAssignmentQuestionsAction(input: {
     title: res.draft.title,
     markingInstructions: draftMarkingInstructions(res.draft),
     usage: res.usage,
+    sources,
+    researchNote,
   };
 }
 
