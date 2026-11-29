@@ -81,6 +81,8 @@ const claudeMarkingSchema = z.object({
 });
 
 const claudeQuestionGenSchema = z.object({
+  title: nullToEmpty,
+  markingInstructions: nullToEmpty,
   questions: z
     .array(
       z.object({
@@ -96,6 +98,14 @@ const claudeQuestionGenSchema = z.object({
     )
     .min(1),
 });
+
+export type AiGeneratedQuestion = z.infer<typeof claudeQuestionGenSchema>["questions"][number];
+
+export interface AiGeneratedAssignmentDraft {
+  title: string;
+  markingInstructions: string;
+  questions: AiGeneratedQuestion[];
+}
 
 function createAnthropicClient(): Anthropic {
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
@@ -598,7 +608,7 @@ export async function generateQuestionsWithClaude(input: {
 }): Promise<
   | {
       ok: true;
-      questions: z.infer<typeof claudeQuestionGenSchema>["questions"];
+      draft: AiGeneratedAssignmentDraft;
       usage: AiUsageMetrics;
     }
   | { ok: false; error: string }
@@ -612,10 +622,13 @@ export async function generateQuestionsWithClaude(input: {
     const msg = await withBackoff(() =>
       client.messages.create({
         model,
-        max_tokens: 2400,
-        system: `Generate academic assessment questions for TuRnMaRk. Separate student-facing prompts/options from answer keys and marking guides.
+        max_tokens: 4096,
+        system: `Generate a complete academic assessment draft for TuRnMaRk from the lecturer's topic. Separate student-facing prompts/options from answer keys and marking guides.
+Also draft a short assignment title and assignment-level marking instructions the lecturer can review and edit: summarise how marks are awarded across the whole set, partial-credit rules, and anything a marker (human or AI) must check. Never invent institution policies.
 Return ONLY valid JSON:
 {
+  "title": string,
+  "markingInstructions": string,
   "questions": [
     {
       "questionType": "MCQ"|"TRUE_FALSE"|"SHORT_ANSWER"|"LONG_ANSWER"|"ESSAY"|"MATH",
@@ -655,7 +668,11 @@ Return ONLY valid JSON:
 
     return {
       ok: true,
-      questions: parsed.data.questions,
+      draft: {
+        title: parsed.data.title,
+        markingInstructions: parsed.data.markingInstructions,
+        questions: parsed.data.questions,
+      },
       usage: {
         provider: "anthropic",
         model,
