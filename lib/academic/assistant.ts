@@ -16,7 +16,49 @@ export interface LecturerCourse {
   departmentName: string;
 }
 
-/** Structured answer the chat UI renders (text, or a table with CSV export). */
+/** One generated question as carried inside a pending create draft. */
+export interface AssistantDraftQuestion {
+  questionType: string;
+  prompt: string;
+  options: string[];
+  marks: number;
+  formulaLatex: string;
+  acceptedAnswers: string[];
+  modelAnswer: string;
+  markingGuide: string;
+}
+
+/**
+ * A not-yet-saved assignment the assistant generated and the lecturer is
+ * reviewing. Nothing exists in the database while a draft is in this state:
+ * the payload round-trips through the client and is fully re-validated
+ * (staff gate, course scope, assignment schema) by the approve action
+ * before anything is written.
+ */
+export interface AssistantAssignmentDraftPayload {
+  courseId: string;
+  /** Assignment category written on approve (HOMEWORK / CONTINUOUS_ASSESSMENT). */
+  category: string;
+  title: string;
+  /** The topic the lecturer asked for — kept for display in the review card. */
+  topic: string;
+  markingInstructions: string;
+  totalMarks: number;
+  questions: AssistantDraftQuestion[];
+}
+
+/** A not-yet-created class attendance session awaiting lecturer approval. */
+export interface AssistantAttendanceDraftPayload {
+  courseId: string;
+  title: string | null;
+  /** ISO timestamps; attendance closes at planned end by default. */
+  startsAt: string;
+  plannedEndsAt: string;
+  attendanceClosesAt: string;
+  lateAfterMinutes: number;
+}
+
+/** Structured answer the chat UI renders (text, tables, and work-product cards). */
 export type AssistantAnswer =
   | { kind: "message"; text: string; courseId: string | null }
   | {
@@ -26,6 +68,37 @@ export type AssistantAnswer =
       columns: string[];
       rows: string[][];
       courseId: string;
+    }
+  | {
+      kind: "draft_assignment";
+      text: string;
+      courseId: string;
+      draft: AssistantAssignmentDraftPayload;
+    }
+  | {
+      kind: "draft_attendance";
+      text: string;
+      courseId: string;
+      draft: AssistantAttendanceDraftPayload;
+    }
+  | {
+      kind: "created_assignment";
+      text: string;
+      courseId: string;
+      assignmentId: string;
+      title: string;
+      status: "DRAFT" | "PUBLISHED";
+      /** Student guest link path when published, else null. */
+      sharePath: string | null;
+      editPath: string;
+    }
+  | {
+      kind: "created_attendance";
+      text: string;
+      courseId: string;
+      classId: string;
+      /** Dashboard page that shows the session's check-in QR. */
+      checkInPath: string;
     };
 
 export type AssistantIntent =
@@ -33,7 +106,21 @@ export type AssistantIntent =
   | "attendance_today"
   | "attendance_range"
   | "roster"
+  | "create_test"
+  | "create_homework"
+  | "create_attendance_session"
   | "unknown";
+
+/** Intents that prepare a draft for approval instead of answering directly. */
+export const CREATE_INTENTS: ReadonlySet<AssistantIntent> = new Set([
+  "create_test",
+  "create_homework",
+  "create_attendance_session",
+]);
+
+export function isCreateIntent(intent: AssistantIntent): boolean {
+  return CREATE_INTENTS.has(intent);
+}
 
 export interface ParsedAssistantQuery {
   intent: AssistantIntent;
@@ -46,6 +133,12 @@ export interface ParsedAssistantQuery {
   /** yyyy-mm-dd bounds for a custom range. */
   from: string | null;
   to: string | null;
+  /** For create_test / create_homework: the topic to generate questions on. */
+  topic: string | null;
+  /** For create intents: how many questions the lecturer asked for (1–20). */
+  questionCount: number | null;
+  /** For create intents: difficulty the lecturer asked for. */
+  difficulty: "EASY" | "MEDIUM" | "HARD" | null;
 }
 
 export function formatCourseLabel(course: LecturerCourse): string {
@@ -197,9 +290,93 @@ export function resolveAttendanceRange(
 }
 
 /**
+ * Default timing for an assistant-prepared attendance session: starts now,
+ * runs two hours, attendance closes when the session ends, and students are
+ * late after 15 minutes. The lecturer reviews these on the draft card
+ * before anything is created.
+ */
+export function buildAttendanceDraftDefaults(now: Date): {
+  startsAt: string;
+  plannedEndsAt: string;
+  attendanceClosesAt: string;
+  lateAfterMinutes: number;
+} {
+  const ends = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+  return {
+    startsAt: now.toISOString(),
+    plannedEndsAt: ends.toISOString(),
+    attendanceClosesAt: ends.toISOString(),
+    lateAfterMinutes: 15,
+  };
+}
+
+const CREATE_VERB =
+  /\b(create|make|generate|set up|setup|prepare|draft|write|start|open|schedule)\b/;
+const WANT_PHRASE = /\b(i want|i need|i'd like|i would like)\b/;
+
+/**
+ * Pull the generation topic out of a create message: the text after
+ * "on/about/covering", with the course code and framing words stripped.
+ * Returns null when no topic is stated (the caller falls back to the
+ * course title).
+ */
+export function extractCreateTopic(message: string, courseCode: string | null): string | null {
+  const quoted = message.match(/["“](.+?)["”]/)?.[1]?.trim();
+  if (quoted) return quoted;
+
+  const onMatch = message.match(/\b(?:on|about|covering)\s+(.+)$/i);
+  let topic = onMatch?.[1] ?? null;
+  if (!topic) {
+    // "Create a test — thermodynamics": take the tail after the assessment noun.
+    const tail = message.match(
+      /\b(?:test|homework|assignment|quiz|exam|questions?)\b\s*[:\-–—]?\s*(.+)$/i,
+    );
+    topic = tail?.[1] ?? null;
+  }
+  if (!topic) return null;
+
+  let cleaned = topic;
+  if (courseCode) {
+    cleaned = cleaned.replace(
+      new RegExp(courseCode.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"),
+      " ",
+    );
+  }
+  cleaned = cleaned
+    .replace(/\bfor\s+(my|the)\s+(class|course|students)\b/gi, " ")
+    .replace(/\bfor\b\s*$/i, " ")
+    .replace(/\b(a|an|the|my)\s*$/i, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s:.\-–—]+|[\s.]+$/g, "")
+    .trim();
+  return cleaned.length >= 2 ? cleaned : null;
+}
+
+function extractQuestionCount(lower: string): number | null {
+  const match = lower.match(
+    /(\d{1,2})\s*(?:(?:easy|medium|hard|difficult|simple)\s+)?(?:questions?|qs|items?)\b/,
+  );
+  if (!match) return null;
+  const n = Number(match[1]);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(20, Math.max(1, n));
+}
+
+function extractDifficulty(lower: string): ParsedAssistantQuery["difficulty"] {
+  if (/\b(easy|simple|basic)\b/.test(lower)) return "EASY";
+  if (/\b(hard|difficult|advanced|challenging)\b/.test(lower)) return "HARD";
+  if (/\b(medium|moderate|intermediate)\b/.test(lower)) return "MEDIUM";
+  return null;
+}
+
+/**
  * Deterministic fallback parser, used when the AI provider is not configured.
- * Covers the named query families with keyword rules; course codes are
- * extracted from the message and still validated by resolveAssistantCourse.
+ * Covers the read query families and the create families with keyword rules;
+ * course codes are extracted from the message and still validated by
+ * resolveAssistantCourse. Create rules run before read rules only where the
+ * wording is unambiguously a request to make something: score/grade wording
+ * always stays a read, and attendance is only a create when a create verb is
+ * present ("create today's attendance", not "get me today's attendance").
  */
 export function parseAssistantMessageHeuristically(message: string): ParsedAssistantQuery {
   const lower = message.toLowerCase();
@@ -209,9 +386,28 @@ export function parseAssistantMessageHeuristically(message: string): ParsedAssis
   let intent: AssistantIntent = "unknown";
   let rangeKind: ParsedAssistantQuery["rangeKind"] = null;
 
-  if (/\b(score|scores|mark|marks|grade|grades|result|results|performance)\b/.test(lower)) {
+  const hasScoresWording = /\b(score|scores|mark|marks|grade|grades|result|results|performance)\b/.test(lower);
+  const hasAttendanceWording = /\b(attendance|present|absent|checked in|register)\b/.test(lower);
+  const hasAssessmentWording = /\b(test|homework|assignment|quiz|exam|questions?)\b/.test(lower);
+  const hasCreateVerb = CREATE_VERB.test(lower);
+  const wantsSomething = WANT_PHRASE.test(lower);
+  const hasReadVerb = /\b(get|show|pull|list|fetch|display)\b/.test(lower);
+
+  if (hasScoresWording) {
     intent = "scores_by_course";
-  } else if (/\b(attendance|present|absent|checked in|register)\b/.test(lower)) {
+  } else if (
+    hasAttendanceWording &&
+    hasCreateVerb &&
+    !/\b(get me|show|pull|give me|list)\b/.test(lower)
+  ) {
+    intent = "create_attendance_session";
+  } else if (
+    hasAssessmentWording &&
+    (hasCreateVerb || wantsSomething) &&
+    !hasReadVerb
+  ) {
+    intent = /\bhomework\b/.test(lower) ? "create_homework" : "create_test";
+  } else if (hasAttendanceWording) {
     if (/\btoday\b/.test(lower)) {
       intent = "attendance_today";
     } else if (/\b(semester|term|session)\b/.test(lower)) {
@@ -224,6 +420,8 @@ export function parseAssistantMessageHeuristically(message: string): ParsedAssis
     intent = "roster";
   }
 
+  const isCreateAssessment = intent === "create_test" || intent === "create_homework";
+
   return {
     intent,
     courseCode,
@@ -231,5 +429,8 @@ export function parseAssistantMessageHeuristically(message: string): ParsedAssis
     rangeKind,
     from: null,
     to: null,
+    topic: isCreateAssessment ? extractCreateTopic(message, courseCode) : null,
+    questionCount: isCreateAssessment ? extractQuestionCount(lower) : null,
+    difficulty: isCreateAssessment ? extractDifficulty(lower) : null,
   };
 }

@@ -688,7 +688,16 @@ Return ONLY valid JSON:
 
 const lecturerQuerySchema = z.object({
   intent: z
-    .enum(["scores_by_course", "attendance_today", "attendance_range", "roster", "unknown"])
+    .enum([
+      "scores_by_course",
+      "attendance_today",
+      "attendance_range",
+      "roster",
+      "create_test",
+      "create_homework",
+      "create_attendance_session",
+      "unknown",
+    ])
     .catch("unknown"),
   courseCode: z
     .string()
@@ -710,6 +719,18 @@ const lecturerQuerySchema = z.object({
     .string()
     .nullish()
     .transform((v) => (v && v.trim() ? v.trim() : null)),
+  topic: z
+    .string()
+    .nullish()
+    .transform((v) => (v && v.trim() ? v.trim() : null)),
+  questionCount: z
+    .number()
+    .nullish()
+    .transform((v) => (v == null ? null : Math.min(20, Math.max(1, Math.round(v))))),
+  difficulty: z
+    .enum(["EASY", "MEDIUM", "HARD"])
+    .nullish()
+    .transform((v) => v ?? null),
 });
 
 /**
@@ -738,11 +759,17 @@ Choose exactly one intent:
 - "attendance_today": attendance for today only.
 - "attendance_range": attendance over a period (this semester/term/session, or explicit dates). Set rangeKind "semester" for semester/term/session wording, or "custom" with from/to as yyyy-mm-dd when explicit dates are given.
 - "roster": the class list / enrolled students of a course.
+- "create_test": the lecturer asks to create/make/generate a test, quiz, exam or set of questions (e.g. "I want test questions on thermodynamics"). This is a request to MAKE something, not to see scores.
+- "create_homework": the lecturer asks to create/make/generate homework or an assignment.
+- "create_attendance_session": the lecturer asks to create/set up/start an attendance session or class for attendance (e.g. "create today's attendance for MEE 403"). Asking to SEE attendance is attendance_today/attendance_range, never this.
 - "unknown": anything else.
 courseCode: the course code exactly as named in the message (e.g. "MEE 403"), even if it is not in the lecturer's course list — the server validates it. Null when no course is named.
 assignmentQuery: for scores, the assignment/test name the lecturer mentions, else null.
+topic: for create_test/create_homework, the subject or topic the questions should cover, without the course code (e.g. "applied thermodynamics"), else null.
+questionCount: for create intents, the number of questions the lecturer asked for, else null.
+difficulty: for create intents, "EASY", "MEDIUM" or "HARD" when the lecturer states one, else null.
 Return ONLY valid JSON:
-{"intent": string, "courseCode": string|null, "assignmentQuery": string|null, "rangeKind": "semester"|"custom"|null, "from": string|null, "to": string|null}`,
+{"intent": string, "courseCode": string|null, "assignmentQuery": string|null, "rangeKind": "semester"|"custom"|null, "from": string|null, "to": string|null, "topic": string|null, "questionCount": number|null, "difficulty": "EASY"|"MEDIUM"|"HARD"|null}`,
         messages: [
           {
             role: "user",
