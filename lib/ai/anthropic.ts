@@ -3,6 +3,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { parseAssignmentFromText, type SmartAssignmentExtraction } from "@/lib/academic/ingestion";
 import type { LecturerCourse, ParsedAssistantQuery } from "@/lib/academic/assistant";
+import type { OperatorQueueRef, ParsedOperatorQuery } from "@/lib/operations/assistant";
+import type { CustomerIntent } from "@/lib/customer/assistant";
+import type { ResearchSource } from "./research";
 import { ASSIGNMENT_CATEGORIES, QUESTION_TYPES, type AssignmentCategory, type QuestionType } from "@/lib/academic/types";
 import { getAnthropicMarkingModel, getAnthropicModel, isAnthropicConfigured } from "./provider";
 
@@ -606,6 +609,12 @@ export async function generateQuestionsWithClaude(input: {
   difficulty: "EASY" | "MEDIUM" | "HARD";
   count: number;
   questionTypes: Array<(typeof QUESTION_TYPES)[number]>;
+  /**
+   * Optional web research sources (see lib/ai/research). When present, the
+   * questions are grounded in these excerpts; the lecturer reviews the
+   * source list alongside the draft.
+   */
+  sources?: ResearchSource[];
 }): Promise<
   | {
       ok: true;
@@ -618,6 +627,7 @@ export async function generateQuestionsWithClaude(input: {
     return { ok: false, error: "TuRnMaRk AI is temporarily unavailable." };
   }
   const model = getAnthropicModel();
+  const sources = (input.sources ?? []).filter((s) => s.excerpt.trim().length > 0);
   try {
     const client = createAnthropicClient();
     const msg = await withBackoff(() =>
@@ -625,6 +635,7 @@ export async function generateQuestionsWithClaude(input: {
         model,
         max_tokens: 4096,
         system: `Generate a complete academic assessment draft for TuRnMaRk from the lecturer's topic. Separate student-facing prompts/options from answer keys and marking guides.
+${sources.length > 0 ? "Research sources are provided with the request. Ground the questions in the facts in those sources: prefer their terminology, examples and figures, and never contradict them. Do not paste source URLs into question prompts or answers." : ""}
 Also draft a short assignment title and assignment-level marking instructions the lecturer can review and edit: summarise how marks are awarded across the whole set, partial-credit rules, and anything a marker (human or AI) must check. Never invent institution policies.
 Return ONLY valid JSON:
 {
@@ -652,6 +663,15 @@ Return ONLY valid JSON:
               difficulty: input.difficulty,
               count: Math.min(20, Math.max(1, input.count)),
               questionTypes: input.questionTypes,
+              ...(sources.length > 0
+                ? {
+                    researchSources: sources.map((s) => ({
+                      title: s.title,
+                      url: s.url,
+                      excerpt: s.excerpt,
+                    })),
+                  }
+                : {}),
             }),
           },
         ],
@@ -792,6 +812,153 @@ Return ONLY valid JSON:
     const parsed = lecturerQuerySchema.safeParse(extractJsonObject(textBlock.text));
     if (!parsed.success) return null;
     return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+const operatorQuerySchema = z.object({
+  intent: z
+    .enum([
+      "waiting_now",
+      "longest_waiting",
+      "served_today",
+      "average_wait",
+      "busiest_periods",
+      "bookings_today",
+      "queue_status",
+      "unknown",
+    ])
+    .catch("unknown"),
+  queueName: z
+    .string()
+    .nullish()
+    .transform((v) => (v && v.trim() ? v.trim() : null)),
+  period: z
+    .enum(["today", "week"])
+    .nullish()
+    .transform((v) => v ?? null),
+});
+
+/**
+ * Classify a queue operator's natural-language message into one safe,
+ * parameterised assistant intent. The model never sees or writes SQL and
+ * never receives customer data — only the operator's own queue names for
+ * queue resolution. Returns null when the provider is unavailable or the
+ * output is unusable; callers fall back to the deterministic parser in
+ * lib/operations/assistant.
+ */
+export async function classifyOperatorQueryWithClaude(input: {
+  message: string;
+  queues: OperatorQueueRef[];
+  currentQueueName?: string | null;
+}): Promise<ParsedOperatorQuery | null> {
+  if (!isAnthropicConfigured()) return null;
+  const model = getAnthropicModel();
+  try {
+    const client = createAnthropicClient();
+    const msg = await withBackoff(() =>
+      client.messages.create({
+        model,
+        max_tokens: 300,
+        system: `You classify a queue operator's message for the TuRnMaRk operations assistant. You never answer the question yourself and never invent data.
+Choose exactly one intent:
+- "waiting_now": how many people are waiting right now (optionally in one queue).
+- "longest_waiting": who has been waiting the longest.
+- "served_today": how many were served/completed today, or how many no-shows there were today.
+- "average_wait": the average/typical waiting time. Set period "week" when the operator asks about this week, otherwise "today".
+- "busiest_periods": the busiest days or hours (this week).
+- "bookings_today": today's bookings or appointments list.
+- "queue_status": whether a queue is open, paused or closed, or its status.
+- "unknown": anything else.
+queueName: the queue or service name exactly as named in the message, even if it is not in the operator's queue list — the server validates it. Null when no queue is named.
+period: only meaningful for average_wait; otherwise null.
+Return ONLY valid JSON:
+{"intent": string, "queueName": string|null, "period": "today"|"week"|null}`,
+        messages: [
+          {
+            role: "user",
+            content: JSON.stringify({
+              message: input.message,
+              operatorQueues: input.queues.map((q) => ({
+                name: q.name,
+                serviceName: q.serviceName,
+              })),
+              currentQueueName: input.currentQueueName ?? null,
+            }),
+          },
+        ],
+      }),
+    );
+
+    const textBlock = msg.content.find((b) => b.type === "text");
+    if (!textBlock || textBlock.type !== "text") return null;
+    const parsed = operatorQuerySchema.safeParse(extractJsonObject(textBlock.text));
+    if (!parsed.success) return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+const customerQuerySchema = z.object({
+  intent: z
+    .enum([
+      "my_position",
+      "people_ahead",
+      "people_behind",
+      "estimated_wait",
+      "my_ticket_number",
+      "now_serving",
+      "which_counter",
+      "queue_status",
+      "other_person",
+      "unknown",
+    ])
+    .catch("unknown"),
+});
+
+/**
+ * Classify a queue visitor's free-text question for the customer ticket
+ * assistant. The model only picks an intent — answers are computed from
+ * the visitor's own token-scoped ticket data by fixed code. Returns null
+ * when the provider is unavailable; callers fall back to the deterministic
+ * parser in lib/customer/assistant.
+ */
+export async function classifyCustomerQueryWithClaude(input: {
+  message: string;
+}): Promise<CustomerIntent | null> {
+  if (!isAnthropicConfigured()) return null;
+  const model = getAnthropicModel();
+  try {
+    const client = createAnthropicClient();
+    const msg = await withBackoff(() =>
+      client.messages.create({
+        model,
+        max_tokens: 200,
+        system: `You classify a visitor's question about their own queue ticket for the TuRnMaRk customer assistant. The visitor may write informally, with typos, or in Nigerian pidgin. You never answer the question yourself.
+Choose exactly one intent:
+- "my_position": where they are in the line / their position or place.
+- "people_ahead": how many people are before/ahead of them.
+- "people_behind": how many people are behind/after them.
+- "estimated_wait": how long they will wait, how many minutes, when their turn will come.
+- "my_ticket_number": what their ticket number is.
+- "now_serving": who is being served right now / the current ticket.
+- "which_counter": which counter or desk will call or serve them.
+- "queue_status": whether the queue is open, paused, closed or moving.
+- "other_person": the question asks about someone else's ticket, position or details (a friend, relative, another customer).
+- "unknown": anything else.
+Return ONLY valid JSON:
+{"intent": string}`,
+        messages: [{ role: "user", content: JSON.stringify({ message: input.message }) }],
+      }),
+    );
+
+    const textBlock = msg.content.find((b) => b.type === "text");
+    if (!textBlock || textBlock.type !== "text") return null;
+    const parsed = customerQuerySchema.safeParse(extractJsonObject(textBlock.text));
+    if (!parsed.success) return null;
+    return parsed.data.intent;
   } catch {
     return null;
   }

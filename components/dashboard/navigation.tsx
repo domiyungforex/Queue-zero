@@ -16,6 +16,7 @@ import {
   MapPin,
   Settings2,
   MoreHorizontal,
+  Sparkles,
   UsersRound,
 } from "lucide-react";
 import type { Database } from "@/lib/db/database.types";
@@ -84,6 +85,7 @@ export function DashboardNavigation({
       { href: "/dashboard/services", label: "Services", icon: Building2 },
       { href: "/dashboard/queues", label: "Queues", icon: ListOrdered },
       { href: "/dashboard/bookings", label: "Bookings", icon: CalendarClock },
+      { href: "/dashboard/assistant", label: "AI Assistant", icon: Sparkles },
     );
     if (manager) {
       links.push(
@@ -101,6 +103,7 @@ export function DashboardNavigation({
     if (manager) links.push({ href: "/dashboard/locations", label: "Locations", icon: MapPin });
     links.push({ href: "/dashboard/queues", label: "Queues", icon: ListOrdered });
     if (manager || role === "staff") links.push({ href: "/dashboard/bookings", label: "Bookings", icon: CalendarClock });
+    links.push({ href: "/dashboard/assistant", label: "AI Assistant", icon: Sparkles });
     if (teaching) {
       links.push(
         { href: "/dashboard/academic", label: "Academic", icon: BookOpen },
