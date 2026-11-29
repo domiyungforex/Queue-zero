@@ -389,6 +389,19 @@ export async function submitGuestAssignmentAction(input: {
       };
     }
 
+    // Repeat submissions are allowed while allowance remains: each one is a
+    // new attempt. The (assignment_id, student_id, attempt_number) unique
+    // key is what keeps attempts distinct, so the next attempt number must
+    // be allocated here — hardcoding 1 made every second submission fail.
+    const { data: attemptRows } = await db
+      .from("assignment_submissions")
+      .select("attempt_number")
+      .eq("assignment_id", parsedToken.assignmentId)
+      .eq("student_id", input.studentId)
+      .order("attempt_number", { ascending: false });
+    const nextAttempt =
+      (attemptRows ?? []).reduce((max, r) => Math.max(max, Number(r.attempt_number ?? 0)), 0) + 1;
+
     // Objective auto-marking
     const [{ data: qRows }, { data: keyRows }] = await Promise.all([
       db
@@ -436,7 +449,7 @@ export async function submitGuestAssignmentAction(input: {
         submission_reference: ref,
         request_id: input.requestId,
         status: !autoEval.hasSubjective && keys.length > 0 ? "AUTO_MARKED" : isLate ? "LATE" : "SUBMITTED",
-        attempt_number: 1,
+        attempt_number: nextAttempt,
         text_content: input.textContent,
         answers_json: input.answers,
         is_late: isLate,
@@ -449,7 +462,26 @@ export async function submitGuestAssignmentAction(input: {
       .single();
 
     if (error || !created?.id) {
-      return { ok: false as const, error: "Could not persist submission (or duplicate submission detected)." };
+      // A concurrent submit of the same request (e.g. a double-click that
+      // raced the replay check above) may have won the insert on the
+      // (assignment_id, student_id, request_id) unique key. That is not a
+      // failure: return the receipt of the submission that actually landed.
+      const { data: raced } = await db
+        .from("assignment_submissions")
+        .select("id,submission_reference,submitted_at,is_late")
+        .eq("assignment_id", parsedToken.assignmentId)
+        .eq("request_id", input.requestId)
+        .maybeSingle();
+      if (raced?.id) {
+        return {
+          ok: true as const,
+          submissionId: String(raced.id),
+          reference: String(raced.submission_reference),
+          submittedAt: String(raced.submitted_at),
+          isLate: Boolean(raced.is_late),
+        };
+      }
+      return { ok: false as const, error: "Could not save your submission. Please try again." };
     }
 
     const submissionId = String(created.id);

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Camera, CheckCircle2, Plus, RefreshCw, Save, ShieldAlert, Trash2 } from "lucide-react";
 import { DynamicCameraModal } from "@/components/school/dynamic-camera-modal";
+import { useToast } from "@/components/ui/toast";
 import { saveSubmissionDraftAction, submitAssignmentAction } from "@/lib/academic/actions";
 
 export interface StudentQuestionView {
@@ -66,7 +67,7 @@ export function StudentSubmissionEditor({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "offline" | "failed">("idle");
   const [cameraOpen, setCameraOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const toast = useToast();
   const [receipt, setReceipt] = useState(existingSubmission);
   const requestIdRef = useRef<string>(crypto.randomUUID());
 
@@ -102,10 +103,9 @@ export function StudentSubmissionEditor({
 
   async function handleFileSelect(file: File, isHandwritten = false) {
     if (files.length >= maxAttachments) {
-      setError(`Maximum of ${maxAttachments} attachments reached for this assignment.`);
+      toast.error(`Maximum of ${maxAttachments} attachments reached for this assignment.`);
       return;
     }
-    setError("");
     setUploading(true);
     try {
       const form = new FormData();
@@ -115,7 +115,7 @@ export function StudentSubmissionEditor({
       const res = await fetch("/api/academic/files/upload", { method: "POST", body: form });
       const json = (await res.json().catch(() => ({}))) as UploadedDoc & { error?: string };
       if (!res.ok || !json.storagePath) {
-        setError(json.error || "File upload failed. You can retry.");
+        toast.error(json.error || "File upload failed. You can retry.");
         return;
       }
 
@@ -130,8 +130,9 @@ export function StudentSubmissionEditor({
           isHandwritten,
         },
       ]);
+      toast.success(`"${json.fileName ?? file.name}" uploaded.`);
     } catch {
-      setError("Network error during upload. Please retry.");
+      toast.error("Network error during upload. Please retry.");
     } finally {
       setUploading(false);
     }
@@ -143,10 +144,21 @@ export function StudentSubmissionEditor({
     await handleFileSelect(file, true);
   }
 
+  // A completed attempt no longer ends the story: while the student's
+  // free allowance lasts they can start a fresh attempt. The server
+  // allocates the next attempt number and enforces the allowance; the
+  // new requestId makes this a deliberate new submission, not a replay.
+  function startAnotherAttempt() {
+    requestIdRef.current = crypto.randomUUID();
+    setFiles([]);
+    setAnswers({});
+    setTextContent("");
+    setReceipt(null);
+  }
+
   async function handleSubmit() {
     if (submitting || isLocked) return;
     setSubmitting(true);
-    setError("");
     try {
       const res = await submitAssignmentAction({
         assignmentId,
@@ -157,7 +169,7 @@ export function StudentSubmissionEditor({
         files,
       });
       if (!res.ok) {
-        setError(res.error);
+        toast.error(res.error);
         return;
       }
       setReceipt({
@@ -170,7 +182,7 @@ export function StudentSubmissionEditor({
         lecturerRemarks: null,
       });
     } catch {
-      setError("Network error while submitting. Your draft is saved — tap Submit again.");
+      toast.error("Network error while submitting. Your draft is saved — tap Submit again.");
     } finally {
       setSubmitting(false);
     }
@@ -214,6 +226,15 @@ export function StudentSubmissionEditor({
             <p className="mt-1 text-[#111318]">{receipt.lecturerRemarks}</p>
           </div>
         ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-neutral-600">
+            Need to redo this? You can submit another attempt while your free submission allowance lasts.
+          </p>
+          <button type="button" className="button-secondary" onClick={startAnotherAttempt}>
+            <RefreshCw size={15} aria-hidden="true" />
+            Submit another attempt
+          </button>
+        </div>
       </section>
     );
   }
@@ -377,12 +398,6 @@ export function StudentSubmissionEditor({
         title="Capture Handwritten Answer"
         description="Frame your handwritten page clearly in good lighting."
       />
-
-      {error ? (
-        <p className="notice warning" role="alert">
-          {error}
-        </p>
-      ) : null}
 
       <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-[#eee7e3] bg-white/95 p-3 shadow-[0_8px_30px_rgba(17,19,24,0.08)] backdrop-blur">
         <button type="button" disabled={submitting} onClick={() => void handleSubmit()} className="button-primary">
