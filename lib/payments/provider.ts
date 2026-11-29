@@ -24,7 +24,7 @@ export async function startProviderCheckout(input: {
   plan: Plan;
   email: string;
   interval?: "monthly" | "annual";
-}): Promise<{ url: string }> {
+}): Promise<{ url: string; accessCode: string; reference: string }> {
   if (input.plan === "FREE" || input.plan === "ENTERPRISE") {
     throw new Error("This plan does not use checkout.");
   }
@@ -53,7 +53,7 @@ export async function startProviderCheckout(input: {
   if (error) throw new Error("Could not initialize Paystack checkout.");
 
   const result = z
-    .object({ authorization_url: hostedPaystackUrl })
+    .object({ authorization_url: hostedPaystackUrl, access_code: z.string().min(1), reference: z.string().min(1) })
     .parse(
       await paystack("/transaction/initialize", {
         email: input.email,
@@ -66,7 +66,10 @@ export async function startProviderCheckout(input: {
       }),
     );
 
-  return { url: result.authorization_url };
+  // The hosted URL is the universal fallback; the access code lets the
+  // branded checkout page resume this exact server-initialized transaction
+  // in Paystack's inline modal instead of redirecting away.
+  return { url: result.authorization_url, accessCode: result.access_code, reference: result.reference };
 }
 
 export async function openProviderPortal(businessId: string): Promise<{ url: string }> {

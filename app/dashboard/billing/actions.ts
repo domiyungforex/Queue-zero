@@ -7,7 +7,7 @@ import { requireBusinessOwner } from "@/lib/business/membership";
 import { openProviderPortal, startProviderCheckout } from "@/lib/payments/provider";
 import type { Plan } from "@/lib/paystack/plans";
 
-export type CheckoutResult = { url?: string; error?: string };
+export type CheckoutResult = { url?: string; accessCode?: string; reference?: string; error?: string };
 
 const planSchema = z.enum(["STARTER", "GROWTH", "PROFESSIONAL", "EDUCATION", "EVENTS", "BUSINESS"]);
 const intervalSchema = z.enum(["monthly", "annual"]);
