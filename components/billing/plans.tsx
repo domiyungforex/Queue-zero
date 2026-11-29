@@ -3,11 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowUpRight, Check, ShieldCheck } from "lucide-react";
-import { startCheckout, manageSubscription } from "@/app/dashboard/billing/actions";
+import { manageSubscription } from "@/app/dashboard/billing/actions";
 import { useToast } from "@/components/ui/toast";
 import { PLAN_LIMITS, PLAN_DESCRIPTIONS, type Plan } from "@/lib/paystack/plans";
-import { captureAnalytics } from "@/lib/analytics/client";
-import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
 import type { CatalogPlan } from "@/lib/pricing/plans";
 
 export function Plans({
@@ -49,20 +47,9 @@ export function Plans({
       router.push("/contact");
       return;
     }
-    setBusy(plan);
-    try {
-      const r = await startCheckout(plan, interval);
-      if (r.url) {
-        captureAnalytics(ANALYTICS_EVENTS.checkoutStarted, { plan_tier: plan });
-        location.assign(r.url);
-      } else {
-        toast.error(r.error ?? "Checkout unavailable.");
-      }
-    } catch {
-      toast.error("Connection interrupted. Please try again.");
-    } finally {
-      setBusy("");
-    }
+    // Payment happens on the branded checkout page, which initializes the
+    // Paystack transaction only when the customer presses Pay.
+    router.push(`/dashboard/billing/checkout?plan=${plan}&interval=${interval}`);
   }
 
   async function manage() {
@@ -206,13 +193,11 @@ export function Plans({
                   disabled={!!busy || isCurrent || (!publicPage && !checkoutAvailable)}
                   onClick={() => void upgrade(plan)}
                 >
-                  {busy === plan
-                    ? "Opening checkout…"
-                    : isCurrent
-                      ? "Current plan"
-                      : !publicPage && !checkoutAvailable
-                        ? "Not yet available"
-                        : `Choose ${(catalogEntry?.name ?? plan).toLowerCase()}`}
+                  {isCurrent
+                    ? "Current plan"
+                    : !publicPage && !checkoutAvailable
+                      ? "Not yet available"
+                      : `Choose ${(catalogEntry?.name ?? plan).toLowerCase()}`}
                   <ArrowUpRight size={16} aria-hidden="true" />
                 </button>
               )}
