@@ -16,7 +16,7 @@ export const PLAN_PRICES_NGN = {
   STARTER: 7500,
   GROWTH: 20000,
   PROFESSIONAL: 45000,
-  EDUCATION: 35000,
+  EDUCATION: null, // Contact sales — no self-serve price (owner decision 2026-11-29)
   EVENTS: 15000,
   ENTERPRISE: null,
   BUSINESS: 20000, // legacy maps to Growth
