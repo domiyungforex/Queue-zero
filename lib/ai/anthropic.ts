@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { parseAssignmentFromText, type SmartAssignmentExtraction } from "@/lib/academic/ingestion";
+import type { LecturerCourse, ParsedAssistantQuery } from "@/lib/academic/assistant";
 import { ASSIGNMENT_CATEGORIES, QUESTION_TYPES, type AssignmentCategory, type QuestionType } from "@/lib/academic/types";
 import { getAnthropicMarkingModel, getAnthropicModel, isAnthropicConfigured } from "./provider";
 
@@ -682,5 +683,89 @@ Return ONLY valid JSON:
     };
   } catch (err) {
     return { ok: false, error: classifyAnthropicError(err).message };
+  }
+}
+
+const lecturerQuerySchema = z.object({
+  intent: z
+    .enum(["scores_by_course", "attendance_today", "attendance_range", "roster", "unknown"])
+    .catch("unknown"),
+  courseCode: z
+    .string()
+    .nullish()
+    .transform((v) => (v && v.trim() ? v.trim() : null)),
+  assignmentQuery: z
+    .string()
+    .nullish()
+    .transform((v) => (v && v.trim() ? v.trim() : null)),
+  rangeKind: z
+    .enum(["semester", "custom"])
+    .nullish()
+    .transform((v) => v ?? null),
+  from: z
+    .string()
+    .nullish()
+    .transform((v) => (v && v.trim() ? v.trim() : null)),
+  to: z
+    .string()
+    .nullish()
+    .transform((v) => (v && v.trim() ? v.trim() : null)),
+});
+
+/**
+ * Classify a lecturer's natural-language message into one safe, parameterised
+ * assistant intent. The model never sees or writes SQL and never receives
+ * student data — only the lecturer's own course list for course resolution.
+ * Returns null when the provider is unavailable or the output is unusable;
+ * callers fall back to the deterministic parser in lib/academic/assistant.
+ */
+export async function classifyLecturerQueryWithClaude(input: {
+  message: string;
+  courses: LecturerCourse[];
+  currentCourseCode?: string | null;
+}): Promise<ParsedAssistantQuery | null> {
+  if (!isAnthropicConfigured()) return null;
+  const model = getAnthropicModel();
+  try {
+    const client = createAnthropicClient();
+    const msg = await withBackoff(() =>
+      client.messages.create({
+        model,
+        max_tokens: 400,
+        system: `You classify a lecturer's message for the TuRnMaRk lecturer assistant. You never answer the question yourself and never invent data.
+Choose exactly one intent:
+- "scores_by_course": the lecturer wants student scores/marks/grades/results for an assignment, test, CA or exam in a course.
+- "attendance_today": attendance for today only.
+- "attendance_range": attendance over a period (this semester/term/session, or explicit dates). Set rangeKind "semester" for semester/term/session wording, or "custom" with from/to as yyyy-mm-dd when explicit dates are given.
+- "roster": the class list / enrolled students of a course.
+- "unknown": anything else.
+courseCode: the course code exactly as named in the message (e.g. "MEE 403"), even if it is not in the lecturer's course list — the server validates it. Null when no course is named.
+assignmentQuery: for scores, the assignment/test name the lecturer mentions, else null.
+Return ONLY valid JSON:
+{"intent": string, "courseCode": string|null, "assignmentQuery": string|null, "rangeKind": "semester"|"custom"|null, "from": string|null, "to": string|null}`,
+        messages: [
+          {
+            role: "user",
+            content: JSON.stringify({
+              message: input.message,
+              lecturerCourses: input.courses.map((c) => ({
+                code: c.code,
+                title: c.title,
+                department: c.departmentName,
+              })),
+              currentCourseCode: input.currentCourseCode ?? null,
+            }),
+          },
+        ],
+      }),
+    );
+
+    const textBlock = msg.content.find((b) => b.type === "text");
+    if (!textBlock || textBlock.type !== "text") return null;
+    const parsed = lecturerQuerySchema.safeParse(extractJsonObject(textBlock.text));
+    if (!parsed.success) return null;
+    return parsed.data;
+  } catch {
+    return null;
   }
 }
