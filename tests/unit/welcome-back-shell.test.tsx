@@ -6,16 +6,14 @@ import { WelcomeBackShell } from "@/components/auth/welcome-back-shell";
 afterEach(cleanup);
 
 describe("Welcome Back sign-in shell", () => {
-  it("keeps marketing artwork separate from the functional sign-in controls", () => {
+  it("keeps the brand panel separate from the functional sign-in controls", () => {
     render(<WelcomeBackShell><form aria-label="Clerk sign-in"><input aria-label="Email address" /></form></WelcomeBackShell>);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Welcome to TuRnMaRk." })).toBeTruthy();
     expect(screen.getByRole("form", { name: "Clerk sign-in" })).toBeTruthy();
-    expect(screen.getByRole("img", { name: "TuRnMaRk receptionist working at a laptop" })).toBeTruthy();
-    expect(screen.getByRole("img", { name: "TuRnMaRk student carrying school books" }).getAttribute("src"))
-      .toContain("welcome-student.png");
-    expect(screen.getByText("Queues. Attendance.", { exact: false })).toBeTruthy();
-    expect(screen.getByText("Illustrative product scenario")).toBeTruthy();
-    expect(screen.getByText("Designed for schools, hospitals,", { exact: false })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: /People flow better with/ })).toBeTruthy();
+    expect(screen.getByText("Scan. Join. Leave the line.", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Now serving")).toBeTruthy();
+    expect(screen.getByText("Trusted at the front desk, every day.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Accept cookies" })).toBeTruthy();
   });
 });
