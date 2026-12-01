@@ -10,8 +10,9 @@ import { PLAN_LIMITS, annualPrice, type Plan } from "@/lib/paystack/plans";
 import { getCatalogPlans } from "@/lib/pricing/plans";
 
 // Plans the billing page offers self-serve checkout for. ENTERPRISE and
-// EDUCATION are contact-sales; FREE needs no checkout.
-const CHECKOUT_PLANS = ["STARTER", "EVENTS", "GROWTH", "PROFESSIONAL", "BUSINESS"] as const;
+// EDUCATION are contact-sales; FREE needs no checkout. PROFESSIONAL was
+// retired on 2026-12-01 (renamed Enterprise, contact sales only).
+const CHECKOUT_PLANS = ["STARTER", "EVENTS", "GROWTH", "BUSINESS"] as const;
 
 export default async function CheckoutPage({
   searchParams,

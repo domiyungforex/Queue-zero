@@ -40,7 +40,7 @@ export default async function BillingPage({
 
   const prices: Record<string, string> = {};
   const configured = billingConfigured();
-  const paidPlans = ["STARTER", "GROWTH", "PROFESSIONAL", "EDUCATION", "EVENTS"] as const;
+  const paidPlans = ["STARTER", "GROWTH", "EDUCATION", "EVENTS"] as const;
   const planAvailability: Partial<Record<string, { monthly: boolean; annual: boolean }>> = {};
   if (configured) {
     for (const p of paidPlans) {

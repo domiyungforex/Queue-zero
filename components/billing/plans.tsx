@@ -35,7 +35,7 @@ export function Plans({
   const displayPlans: Plan[] = catalog?.length
     ? (catalog.map((c) => c.code).filter((c) => c !== "BUSINESS") as Plan[])
     : // Ascending monthly price order (matches plans.sort_order in the catalog).
-      ["FREE", "STARTER", "EVENTS", "GROWTH", "EDUCATION", "PROFESSIONAL", "ENTERPRISE"];
+      ["FREE", "STARTER", "EVENTS", "GROWTH", "EDUCATION", "ENTERPRISE"];
 
   async function upgrade(plan: Plan) {
     if (publicPage) {

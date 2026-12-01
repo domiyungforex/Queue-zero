@@ -21,7 +21,7 @@ export default async function PricingPage() {
   const prices: Record<string, string> = {};
   const configured = billingConfigured();
   if (configured) {
-    for (const p of ["STARTER", "GROWTH", "PROFESSIONAL", "EDUCATION", "EVENTS"] as const) {
+    for (const p of ["STARTER", "GROWTH", "EDUCATION", "EVENTS"] as const) {
       try {
         const v = await getPaidPlan(p);
         prices[p] = new Intl.NumberFormat("en", {
