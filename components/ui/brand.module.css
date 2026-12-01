@@ -26,6 +26,13 @@
   width: 39px;
 }
 
+@media (min-width: 768px) {
+  .brand { gap: 12px; }
+  .symbol { width: 46px; }
+  .wordmark { width: 178px; }
+  .compact .symbol { width: 50px; }
+}
+
 @media (max-width: 420px) {
   .brand { gap: 7px; }
   .symbol { width: 31px; }
