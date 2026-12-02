@@ -6,7 +6,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, LockKeyhole, Mail, User } from "lucide-react";
 import { ClerkFailed, ClerkLoaded, ClerkLoading, useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
-import { authErrorMessage, isValidAuthEmail, normalizeAuthEmail } from "@/lib/auth/ui";
+import { authErrorMessage, isValidAuthEmail, missingRequirementsRoute, normalizeAuthEmail } from "@/lib/auth/ui";
 import { TURNMARK_ASSETS } from "@/lib/brand/assets";
 import { publicEnv } from "@/lib/env";
 import { safeAuthReturn } from "@/lib/school-student/return-url";
@@ -74,7 +74,10 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     // first paint, matching how the Clerk signals settle on mount.
     const timer = window.setTimeout(() => {
       if (mode === "sign-up" && signUp.status === "missing_requirements") {
-        setStep("complete-profile");
+        void routeMissingRequirements().catch(() => {
+          setStep("start");
+          setError("That earlier sign-up attempt could not be finished. Create your account with the form below instead.");
+        });
       }
       if (mode === "sign-in" && signIn.status === "needs_second_factor") {
         setStep("second-factor");
@@ -101,6 +104,29 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
       },
     });
     if (finalized.error) throw finalized.error;
+  }
+
+  // A sign-up that is one step short is not always short of profile
+  // fields: the email may only need verifying, and an attempt left behind
+  // by a failed social sign-up may have nothing left to collect at all.
+  // Sending that last case to the profile form showed a page with no
+  // fields and a button that could only fail, so route by what Clerk
+  // says is actually blocking.
+  async function routeMissingRequirements() {
+    const route = missingRequirementsRoute(signUp.missingFields, signUp.unverifiedFields);
+    if (route === "complete-profile") {
+      setStep("complete-profile");
+      return;
+    }
+    if (route === "verify-email") {
+      if (signUp.emailAddress) setIdentifier(signUp.emailAddress);
+      const sent = await signUp.verifications.sendEmailCode();
+      if (sent.error) throw sent.error;
+      setStep("verify");
+      return;
+    }
+    setStep("start");
+    setError("That earlier sign-up attempt could not be finished. Create your account with the form below instead.");
   }
 
   async function handleSignInPassword() {
@@ -199,7 +225,7 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     if (signUp.status === "complete") {
       await finalize(signUp);
     } else if (signUp.status === "missing_requirements") {
-      setStep("complete-profile");
+      await routeMissingRequirements();
     } else {
       setError("We could not finish creating your account. Please try again.");
     }
@@ -207,6 +233,12 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
 
   async function completeProfile() {
     const missing = signUp.missingFields ?? [];
+    if (missing.length === 0) {
+      // Nothing to collect on this form; submitting an empty update can
+      // only fail. Route by what is actually blocking instead.
+      await routeMissingRequirements();
+      return;
+    }
     const update: Record<string, string> = {};
     if (missing.includes("first_name")) {
       if (!firstName.trim()) return setError("Enter your first name.");
@@ -239,7 +271,10 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
       if (sent.error) throw sent.error;
       setStep("verify");
     } else if (signUp.status === "missing_requirements") {
-      setError("A few details are still needed. Check the form and try again.");
+      await routeMissingRequirements();
+      if (missingRequirementsRoute(signUp.missingFields, signUp.unverifiedFields) === "complete-profile") {
+        setError("A few details are still needed. Check the form and try again.");
+      }
     } else {
       setError("We could not finish creating your account. Please try again.");
     }
@@ -708,9 +743,9 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
         </form>
       )}
 
-      {step === "verify" || step === "reset-code" || step === "second-factor" ? (
+      {step === "verify" || step === "reset-code" || step === "second-factor" || step === "complete-profile" ? (
         <div className={styles.inlineActions}>
-          {mfaStrategy === "email_code" || step !== "second-factor" ? (
+          {step !== "complete-profile" && (mfaStrategy === "email_code" || step !== "second-factor") ? (
             <button type="button" disabled={busy} onClick={resend}>
               Resend code
             </button>
