@@ -4,10 +4,17 @@ export function isUuid(value: string) {
   return UUID.test(value);
 }
 
-/** Attendance captures and profile photographs never share an object key. */
-export function attendanceObjectKey(organizationId: string, classId: string, nonce: string, ext: "jpg" | "png" | "webp") {
-  if (!isUuid(organizationId) || !isUuid(classId) || !isUuid(nonce)) throw new Error("Invalid attendance photo key");
-  return `organizations/${organizationId}/attendance/${classId}/${nonce}.${ext}`;
+/**
+ * Attendance captures and profile photographs never share an object key.
+ * The photo id must be unique to one photograph. It must never be the
+ * attendance session nonce: every student who scans the same class QR
+ * shares that nonce, so keying objects by it made each new snap overwrite
+ * the previous student's photograph and every attendance record ended up
+ * showing the same image.
+ */
+export function attendanceObjectKey(organizationId: string, classId: string, photoId: string, ext: "jpg" | "png" | "webp") {
+  if (!isUuid(organizationId) || !isUuid(classId) || !isUuid(photoId)) throw new Error("Invalid attendance photo key");
+  return `organizations/${organizationId}/attendance/${classId}/${photoId}.${ext}`;
 }
 
 /** Kept compatible with school_register_student until that check is widened. */

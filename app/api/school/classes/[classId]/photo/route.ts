@@ -80,7 +80,10 @@ export async function POST(
 
     let fileName: string;
     try {
-      fileName = attendanceObjectKey(orgId, classId, parsed.data.nonce, photo.ext);
+      // A fresh id per upload: the nonce is shared by every student who
+      // scans this session's QR, so keying the object by it overwrote
+      // each photograph with the next student's snap.
+      fileName = attendanceObjectKey(orgId, classId, crypto.randomUUID(), photo.ext);
     } catch {
       return NextResponse.json({ error: "Invalid upload data" }, { status: 400, headers });
     }
