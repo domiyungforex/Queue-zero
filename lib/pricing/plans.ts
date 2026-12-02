@@ -31,7 +31,7 @@ export interface CatalogPlan {
 
 function fallbackCatalog(): CatalogPlan[] {
   // Ascending monthly price order, matching plans.sort_order in the catalog.
-  const codes: Plan[] = ["FREE", "STARTER", "EVENTS", "GROWTH", "EDUCATION", "PROFESSIONAL", "ENTERPRISE"];
+  const codes: Plan[] = ["FREE", "STARTER", "EVENTS", "GROWTH", "EDUCATION", "ENTERPRISE"];
   return codes.map((code, index) => {
     const ngnMonthly = PLAN_PRICES_NGN[code];
     const limits = PLAN_LIMITS[code];

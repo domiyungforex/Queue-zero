@@ -9,7 +9,7 @@ import type { Plan } from "@/lib/paystack/plans";
 
 export type CheckoutResult = { url?: string; accessCode?: string; reference?: string; error?: string };
 
-const planSchema = z.enum(["STARTER", "GROWTH", "PROFESSIONAL", "EDUCATION", "EVENTS", "BUSINESS"]);
+const planSchema = z.enum(["STARTER", "GROWTH", "EDUCATION", "EVENTS", "BUSINESS"]);
 const intervalSchema = z.enum(["monthly", "annual"]);
 
 export async function startCheckout(plan: unknown, interval?: unknown): Promise<CheckoutResult> {
