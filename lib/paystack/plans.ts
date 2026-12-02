@@ -33,7 +33,7 @@ export const PLAN_DESCRIPTIONS: Record<Plan, string> = {
   BUSINESS: "Legacy plan — equivalent capacity to Growth.",
 };
 
-export const ANNUAL_DISCOUNT = 0.15;
+export const ANNUAL_DISCOUNT = 0.1;
 
 export function annualPrice(monthly: number): number {
   return Math.round(monthly * 12 * (1 - ANNUAL_DISCOUNT));
