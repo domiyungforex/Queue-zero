@@ -34,7 +34,9 @@ export async function getCustomerTicketContext(
   // generated database types, so call it through a narrow untyped shim —
   // the response is fully validated by the zod schema below.
   const db = createPublicSupabaseClient();
-  const rpc = db.rpc as unknown as (
+  // The shim must stay bound to the client: supabase-js rpc() reads its
+  // client context (this.rest), so a detached reference throws at call time.
+  const rpc = db.rpc.bind(db) as unknown as (
     name: string,
     args: Record<string, unknown>,
   ) => Promise<{ data: unknown; error: { message?: string } | null }>;
