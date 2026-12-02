@@ -25,16 +25,16 @@ function OAuthCallbackContent() {
     if (!clerk.loaded || started.current) return;
     started.current = true;
 
+    // The auth pages resume an unfinished attempt in Turnmark's own design:
+    // they read the live sign-in/sign-up state on mount and show the exact
+    // step that is still owed (missing profile fields, a second factor).
     const continueAt = (mode: "sign-in" | "sign-up") => {
-      const query = new URLSearchParams({
-        redirect_url: returnTo,
-        oauth: "continue",
-      });
+      const query = new URLSearchParams({ redirect_url: returnTo });
       router.replace(`/${mode}?${query.toString()}`);
     };
 
     const navigateToDestination = (session: { currentTask?: unknown } | null, decorateUrl: (url: string) => string) => {
-      // Let the existing Clerk UI handle any required session task.
+      // A required session task continues on the sign-in page, in our design.
       if (session?.currentTask) {
         continueAt("sign-in");
         return;
@@ -77,7 +77,7 @@ function OAuthCallbackContent() {
           return;
         }
 
-        // Route unresolved Clerk states to its built-in continuation UI rather
+        // Any other unresolved state continues on the sign-in page rather
         // than leaving users on a blank callback page.
         continueAt("sign-in");
       } catch {
