@@ -8,7 +8,8 @@ export default clerkMiddleware(
     // Staff workspaces stay behind Clerk. Student attendance, queue tickets and
     // public displays must remain reachable with no account.
     const staffOnly = pathname === "/dashboard" || pathname.startsWith("/dashboard/")
-      || pathname === "/onboarding" || pathname.startsWith("/onboarding/");
+      || pathname === "/onboarding" || pathname.startsWith("/onboarding/")
+      || pathname === "/admin" || pathname.startsWith("/admin/");
     const studentPath = pathname === "/attend" || pathname.startsWith("/attend/")
       || pathname.startsWith("/q/") || pathname.startsWith("/ticket/")
       || pathname.startsWith("/book/") || pathname.startsWith("/booking/")
