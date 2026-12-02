@@ -22,6 +22,17 @@ describe("private image keys", () => {
     expect(thumbnailKey(attendance)).toBe(`organizations/${org}/attendance/${klass}/${nonce}.thumb.jpg`);
   });
 
+  it("gives every attendance photograph its own object key", () => {
+    // Regression: keys were built from the session nonce, which every
+    // student scanning the same QR shares, so each snap overwrote the
+    // previous one and the whole register showed a single photograph.
+    const first = attendanceObjectKey(org, klass, image, "jpg");
+    const second = attendanceObjectKey(org, klass, "66666666-6666-4666-8666-666666666666", "jpg");
+    expect(first).not.toBe(second);
+    expect(first.startsWith(`organizations/${org}/attendance/${klass}/`)).toBe(true);
+    expect(second.startsWith(`organizations/${org}/attendance/${klass}/`)).toBe(true);
+  });
+
   it("plans a copy and never deletes the source", () => {
     const planned = planImageMigration({ organizationId: org, classId: klass, recordId: nonce, photoUrl: "data:image/jpeg;base64,aaaa" });
     expect(planned.action).toBe("upload");
