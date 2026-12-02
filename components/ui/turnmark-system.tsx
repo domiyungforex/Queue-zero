@@ -89,6 +89,13 @@ export function DashboardWelcomeBanner({ eyebrow, title, description, character 
   visual?: TurnmarkAsset;
   actions?: React.ReactNode;
 }) {
+  // The banner is a dark card, so the business professional renders as the
+  // transparent cutout — the photo version carries a white background that
+  // shows as a white box on the dark surface.
+  const characterAsset =
+    character === "businessProfessional"
+      ? TURNMARK_ASSETS.characters.businessProfessionalCutout
+      : TURNMARK_ASSETS.characters[character];
   return (
     <section className={styles.welcomeBanner}>
       <GradientDecoration tone="secondary" />
@@ -98,7 +105,7 @@ export function DashboardWelcomeBanner({ eyebrow, title, description, character 
         <span>{description}</span>
         {actions && <div className={styles.welcomeActions}>{actions}</div>}
       </div>
-      <AssetImage asset={visual ?? TURNMARK_ASSETS.characters[character]} className={styles.welcomeCharacter} />
+      <AssetImage asset={visual ?? characterAsset} className={styles.welcomeCharacter} />
     </section>
   );
 }
