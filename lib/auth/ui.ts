@@ -8,6 +8,25 @@ export function isValidAuthEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+export type MissingRequirementsRoute = "verify-email" | "complete-profile" | "stuck";
+
+// A sign-up in Clerk's "missing_requirements" status can be blocked three
+// different ways, and only one of them is fixed by collecting profile
+// fields. When no fields are missing but the email still needs verifying,
+// the next step is the code step. When nothing is missing and nothing is
+// unverified (for example a sign-up left behind by a failed social
+// attempt), the attempt cannot be finished at all: routing it to the
+// profile form produced a page with no fields and a submit button that
+// could only fail.
+export function missingRequirementsRoute(
+  missingFields: readonly string[] | null | undefined,
+  unverifiedFields: readonly string[] | null | undefined,
+): MissingRequirementsRoute {
+  if ((missingFields ?? []).length > 0) return "complete-profile";
+  if ((unverifiedFields ?? []).includes("email_address")) return "verify-email";
+  return "stuck";
+}
+
 function errorText(cause: unknown): string {
   if (typeof cause === "string") return cause.toLowerCase();
   if (cause instanceof Error) return cause.message.toLowerCase();

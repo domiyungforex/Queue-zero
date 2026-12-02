@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   authErrorMessage,
   isValidAuthEmail,
+  missingRequirementsRoute,
   normalizeAuthEmail,
 } from "@/lib/auth/ui";
 
@@ -76,5 +77,18 @@ describe("authentication UI helpers", () => {
     expect(authErrorMessage(new Error("network failed"), "sign-in")).toBe(
       "We couldn't sign you in right now. Try again.",
     );
+  });
+
+  it("routes a missing-requirements sign-up by what is actually blocking it", () => {
+    // Fields still owed: the profile form can fix it.
+    expect(missingRequirementsRoute(["username"], [])).toBe("complete-profile");
+    expect(missingRequirementsRoute(["first_name", "password"], ["email_address"])).toBe("complete-profile");
+    // Nothing owed but the email is unverified: the code step is next.
+    expect(missingRequirementsRoute([], ["email_address"])).toBe("verify-email");
+    // Nothing owed and nothing unverified (a failed social attempt left
+    // this behind): the profile form would render no fields at all.
+    expect(missingRequirementsRoute([], [])).toBe("stuck");
+    expect(missingRequirementsRoute(null, undefined)).toBe("stuck");
+    expect(missingRequirementsRoute(undefined, ["phone_number"])).toBe("stuck");
   });
 });
