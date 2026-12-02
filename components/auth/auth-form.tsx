@@ -79,7 +79,7 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
           setError("That earlier sign-up attempt could not be finished. Create your account with the form below instead.");
         });
       }
-      if (mode === "sign-in" && signIn.status === "needs_second_factor") {
+      if (mode === "sign-in" && (signIn.status === "needs_second_factor" || signIn.status === "needs_client_trust")) {
         setStep("second-factor");
         const emailFactor = signIn.supportedSecondFactors?.some((factor) => factor.strategy === "email_code");
         if (emailFactor) {
@@ -129,6 +129,27 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     setError("That earlier sign-up attempt could not be finished. Create your account with the form below instead.");
   }
 
+  // Clerk can ask for one more verification after a correct first factor:
+  // needs_second_factor when the user has MFA on, and needs_client_trust
+  // when Device Trust flags a sign-in from a new device. Both are answered
+  // with the same mfa methods on the same code step, so route them
+  // together. Before the auth rebuild, attempts in either status fell
+  // through to Clerk's prebuilt form, which handled them; without a branch
+  // here they land on the generic failure message even though the
+  // password was right.
+  function needsMoreVerification() {
+    return signIn.status === "needs_second_factor" || signIn.status === "needs_client_trust";
+  }
+
+  async function enterSecondFactorStep() {
+    setStep("second-factor");
+    const emailFactor = signIn.supportedSecondFactors?.some((factor) => factor.strategy === "email_code");
+    if (emailFactor) {
+      setMfaStrategy("email_code");
+      await signIn.mfa.sendEmailCode();
+    }
+  }
+
   async function handleSignInPassword() {
     const id = identifier.trim();
     if (!id) {
@@ -143,13 +164,8 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     if (result.error) throw result.error;
     if (signIn.status === "complete") {
       await finalize(signIn);
-    } else if (signIn.status === "needs_second_factor") {
-      setStep("second-factor");
-      const emailFactor = signIn.supportedSecondFactors?.some((factor) => factor.strategy === "email_code");
-      if (emailFactor) {
-        setMfaStrategy("email_code");
-        await signIn.mfa.sendEmailCode();
-      }
+    } else if (needsMoreVerification()) {
+      await enterSecondFactorStep();
     } else {
       setError("We could not complete sign-in. Check your details and try again.");
     }
@@ -213,8 +229,8 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
       if (result.error) throw result.error;
       if (signIn.status === "complete") {
         await finalize(signIn);
-      } else if (signIn.status === "needs_second_factor") {
-        setStep("second-factor");
+      } else if (needsMoreVerification()) {
+        await enterSecondFactorStep();
       } else {
         setError("We could not complete sign-in. Please try again.");
       }
@@ -397,11 +413,15 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     setSocialBusy(true);
     setError("");
     try {
-      await signIn.sso({
+      // The Clerk future API resolves with an error instead of throwing,
+      // so check the result: an unchecked failure left the button stuck
+      // on "Opening Google…" with no message and no way forward.
+      const result = await signIn.sso({
         strategy: "oauth_google",
         redirectUrl: returnTo,
         redirectCallbackUrl: `/sign-in/sso-callback?redirect_url=${encodeURIComponent(returnTo)}`,
       });
+      if (result.error) throw result.error;
     } catch (cause) {
       setError(authErrorMessage(cause, mode));
       setSocialBusy(false);
