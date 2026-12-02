@@ -508,7 +508,9 @@ async function createClassSessionForAssistant(
   },
 ): Promise<{ ok: true; classId: string; opened: boolean } | { ok: false; error: string }> {
   const db = await createUserSupabaseClient();
-  const rpc = db.rpc as unknown as (
+  // The shim must stay bound to the client: supabase-js rpc() reads its
+  // client context (this.rest), so a detached reference throws at call time.
+  const rpc = db.rpc.bind(db) as unknown as (
     name: string,
     args: Record<string, unknown>,
   ) => Promise<RpcResult>;
