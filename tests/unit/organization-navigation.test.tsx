@@ -37,6 +37,10 @@ describe('organization navigation capabilities',()=>{
  });
  it('does not expose a staff workspace to students',()=>{
   render(<DashboardNavigation role="student" mode="SCHOOL" workspaceOwnership="ORGANIZATION"/>);
-  expect(screen.queryAllByRole('link')).toHaveLength(0);
+  const links=screen.queryAllByRole('link');
+  expect(links).toHaveLength(1);
+  expect(links[0].textContent).toContain('Assignments');
+  expect(links[0].getAttribute('href')).toBe('/dashboard/academic/student');
+  for(const name of ['Dashboard','Courses','Classes','Attendance','Students','Reports','Queues','Staff & roles','Billing','Settings'])expect(screen.queryByRole('link',{name})).toBeNull();
  });
 });
