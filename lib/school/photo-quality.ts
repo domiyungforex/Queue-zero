@@ -14,7 +14,9 @@ export function decodeAttendancePhoto(dataUrl: string) {
   const match = dataUrl.match(allowed);
   if (!match) return { ok: false as const, message: "Use a JPEG, PNG or WebP photograph." };
   const buffer = Buffer.from(match[2].replace(/\s/g, ""), "base64");
-  if (buffer.length < 10_000) return { ok: false as const, message: "The photograph is too small to use. Move closer and retake it." };
+  // Captures are 480x480 JPEGs, which legitimately compress below the old
+  // 10 KB floor on plain backgrounds; 5 KB still rejects an empty frame.
+  if (buffer.length < 5_000) return { ok: false as const, message: "The photograph is too small to use. Move closer and retake it." };
   if (buffer.length > 1_500_000) return { ok: false as const, message: "The photograph must be under 1.5 MB. Retake it." };
   const mime = match[1];
   if (!imageBytesMatchType(buffer, mime)) return { ok: false as const, message: "The file is not a valid JPEG, PNG or WebP photograph." };
