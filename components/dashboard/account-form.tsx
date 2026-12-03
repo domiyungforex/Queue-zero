@@ -48,8 +48,8 @@ function AccountForms({ user, pendingInvitation }: { user: ClerkUser; pendingInv
     event.preventDefault();
     const first = firstName.trim();
     const last = lastName.trim();
-    if (!first || !last) {
-      setNameFeedback({ ok: false, message: "Enter your first and last name." });
+    if (!first) {
+      setNameFeedback({ ok: false, message: "Enter your first name." });
       return;
     }
     setNameBusy(true);
