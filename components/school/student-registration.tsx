@@ -23,6 +23,7 @@ export function StudentRegistration(props: Props) {
   const [message, setMessage] = useState("");
   const [ok, setOk] = useState(false);
   const [pending, setPending] = useState(false);
+  const [alreadyRegistered, setAlreadyRegistered] = useState(false);
 
   const facultyMatch = useMemo(
     () => matchFaculty(facultyQuery, props.faculties),
@@ -51,10 +52,21 @@ export function StudentRegistration(props: Props) {
     formData.set("organizationId", props.organizationId);
     if (facultyMatch.matched) formData.set("facultyId", facultyMatch.matched.id);
     if (deptMatch.matched) formData.set("departmentId", deptMatch.matched.id);
-    const result = await registerStudent(formData);
-    setPending(false);
-    setOk(result.ok);
-    setMessage(result.message);
+    try {
+      const result = await registerStudent(formData);
+      setOk(result.ok);
+      setMessage(result.message);
+      if (result.ok && "code" in result && result.code === "ALREADY_REGISTERED") {
+        setAlreadyRegistered(true);
+      }
+    } catch {
+      // A dropped connection must not strand the student on "Saving…" or
+      // lose the form: the entered details and photograph stay in place.
+      setOk(false);
+      setMessage("The connection dropped before registration finished. Your details and photograph are still here. Check your network and submit again.");
+    } finally {
+      setPending(false);
+    }
   }
 
   if (!props.faculties.length || !props.departments.length) {
@@ -184,6 +196,13 @@ export function StudentRegistration(props: Props) {
         {pending ? "Saving…" : "Submit registration"}
       </button>
       {message ? <FeedbackNotice ok={ok} message={message} /> : null}
+      {alreadyRegistered ? (
+        <p>
+          <a className="button-primary" href={`/attend/check?org=${props.organizationId}`}>
+            Go to attendance check-in
+          </a>
+        </p>
+      ) : null}
     </form>
   );
 }

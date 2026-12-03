@@ -205,7 +205,7 @@ export function DynamicCameraModal({
     }
 
     try {
-      const targetSize = 640;
+      const targetSize = 480;
       const canvas = document.createElement("canvas");
       const cropSize = Math.min(video.videoWidth, video.videoHeight);
       canvas.width = targetSize;
@@ -245,7 +245,7 @@ export function DynamicCameraModal({
         }
       } catch {}
 
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
       if (!dataUrl || !dataUrl.startsWith("data:image/jpeg;base64,")) {
         setError("Photograph capture failed. Please try again.");
         return;

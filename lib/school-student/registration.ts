@@ -114,6 +114,12 @@ export async function registerStudent(form: FormData) {
     await deletePrivateImage(db, path, stored.provider);
     return { ok: false as const, message: body.success ? body.data.message : "Registration could not be saved.", matricNumber: body.success ? body.data.matric_number : undefined };
   }
+  if (body.data.code === "ALREADY_REGISTERED") {
+    // The student's own earlier registration is already stored, with its
+    // reference photograph; this attempt's upload is a duplicate.
+    await deletePrivateImage(db, path, stored.provider);
+    return { ok: true as const, code: "ALREADY_REGISTERED" as const, message: body.data.message, matricNumber: body.data.matric_number };
+  }
   return { ok: true as const, message: body.data.message, matricNumber: body.data.matric_number };
 }
 
@@ -191,6 +197,7 @@ export async function recordIdentifiedAttendance(input: {
   ticket: string;
   classId: string;
   deviceId: string;
+  requestId?: string;
   photo?: string;
   method: "LIVE_PHOTO" | "MANUAL_DECLARED";
   latitude?: number | null;
@@ -231,6 +238,7 @@ export async function recordIdentifiedAttendance(input: {
     p_location_lng: input.longitude ?? null,
     p_location_accuracy_meters: input.accuracy ?? null,
     p_location_captured_at: input.capturedAt ?? null,
+    p_request_id: input.requestId ?? null,
   });
   const body = z.object({
     ok: z.boolean(),
@@ -240,10 +248,16 @@ export async function recordIdentifiedAttendance(input: {
     course_title: z.string().optional(),
     verification_status: z.string().optional(),
     location_status: z.string().nullable().optional(),
+    replayed: z.boolean().optional(),
   }).safeParse(result.data);
   if (result.error || !body.success || !body.data.ok) {
     if (photoPath && photoProvider) await deletePrivateImage(db, photoPath, photoProvider);
     return { ok: false as const, message: body.success ? body.data.message : "Attendance was not recorded." };
+  }
+  if (body.data.replayed && photoPath && photoProvider) {
+    // A retry of a submission that had already committed: the photograph
+    // uploaded by this call duplicates the one stored by the first attempt.
+    await deletePrivateImage(db, photoPath, photoProvider);
   }
   return { ok: true as const, message: body.data.message, status: body.data.status ?? "PRESENT", courseCode: body.data.course_code ?? "", courseTitle: body.data.course_title ?? "", verificationStatus: body.data.verification_status ?? "", locationStatus: body.data.location_status ?? null };
 }
