@@ -239,12 +239,13 @@ export async function recordIdentifiedAttendance(input: {
     course_code: z.string().optional(),
     course_title: z.string().optional(),
     verification_status: z.string().optional(),
+    location_status: z.string().nullable().optional(),
   }).safeParse(result.data);
   if (result.error || !body.success || !body.data.ok) {
     if (photoPath && photoProvider) await deletePrivateImage(db, photoPath, photoProvider);
     return { ok: false as const, message: body.success ? body.data.message : "Attendance was not recorded." };
   }
-  return { ok: true as const, message: body.data.message, status: body.data.status ?? "PRESENT", courseCode: body.data.course_code ?? "", courseTitle: body.data.course_title ?? "", verificationStatus: body.data.verification_status ?? "" };
+  return { ok: true as const, message: body.data.message, status: body.data.status ?? "PRESENT", courseCode: body.data.course_code ?? "", courseTitle: body.data.course_title ?? "", verificationStatus: body.data.verification_status ?? "", locationStatus: body.data.location_status ?? null };
 }
 
 export async function correctStudentProfile(_previous: { ok: boolean; message: string }, form: FormData) {

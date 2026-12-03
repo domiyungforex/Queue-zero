@@ -57,6 +57,76 @@ describe("attendance location", () => {
     expect(result.verified).toBe(false);
   });
 
+  it("credits the fix accuracy when a drifting fix at the pin reads just outside", () => {
+    // Fix point is about 130 m from the session pin with ±120 m accuracy, so the
+    // student may be as close as 10 m away. The raw point alone would fail.
+    const result = assessAttendanceLocation({
+      sessionLatitude: 6.5244,
+      sessionLongitude: 3.3792,
+      radiusMeters: 100,
+      latitude: 6.525568,
+      longitude: 3.3792,
+      accuracyMeters: 120,
+    });
+    expect(result.status).toBe("WITHIN_RADIUS");
+    expect(result.verified).toBe(true);
+    expect(result.distanceMeters).toBeGreaterThan(100);
+  });
+
+  it("still rejects a genuinely remote reading with a precise fix", () => {
+    const result = assessAttendanceLocation({
+      sessionLatitude: 6.5244,
+      sessionLongitude: 3.3792,
+      radiusMeters: 100,
+      latitude: 6.5694,
+      longitude: 3.3792,
+      accuracyMeters: 15,
+    });
+    expect(result.status).toBe("OUTSIDE_RADIUS");
+    expect(result.verified).toBe(false);
+  });
+
+  it("calls a far fix with huge accuracy inaccurate instead of inside", () => {
+    const result = assessAttendanceLocation({
+      sessionLatitude: 6.5244,
+      sessionLongitude: 3.3792,
+      radiusMeters: 100,
+      latitude: 6.5424,
+      longitude: 3.3792,
+      accuracyMeters: 2500,
+    });
+    expect(result.status).toBe("INACCURATE");
+    expect(result.verified).toBe(false);
+  });
+
+  it("does not place a student outside when the accuracy is wider than the zone", () => {
+    // About 500 m away with ±150 m accuracy: the accuracy circle cannot reach
+    // the 100 m zone, but the reading is too imprecise to call it outside.
+    const result = assessAttendanceLocation({
+      sessionLatitude: 6.5244,
+      sessionLongitude: 3.3792,
+      radiusMeters: 100,
+      latitude: 6.5289,
+      longitude: 3.3792,
+      accuracyMeters: 150,
+    });
+    expect(result.status).toBe("INACCURATE");
+    expect(result.verified).toBe(false);
+  });
+
+  it("accepts a reading whose nearest possible position is exactly on the radius", () => {
+    const result = assessAttendanceLocation({
+      sessionLatitude: 6.5244,
+      sessionLongitude: 3.3792,
+      radiusMeters: 100,
+      latitude: 6.525748,
+      longitude: 3.3792,
+      accuracyMeters: 50,
+    });
+    expect(result.status).toBe("WITHIN_RADIUS");
+    expect(result.verified).toBe(true);
+  });
+
   it("explains a denied permission", () => {
     expect(geolocationFailureMessage(1)).toMatch(/denied/i);
   });
