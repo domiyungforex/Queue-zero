@@ -18,11 +18,12 @@ type Props = {
 export function StudentRegistration(props: Props) {
   const [facultyQuery, setFacultyQuery] = useState(props.faculties[0]?.name ?? "");
   const [facultyId, setFacultyId] = useState(props.faculties[0]?.id ?? "");
-  const [deptQuery, setDeptQuery] = useState("");
+  const [programmeQuery, setProgrammeQuery] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [ok, setOk] = useState(false);
   const [pending, setPending] = useState(false);
+  const [alreadyRegistered, setAlreadyRegistered] = useState(false);
 
   const facultyMatch = useMemo(
     () => matchFaculty(facultyQuery, props.faculties),
@@ -35,9 +36,9 @@ export function StudentRegistration(props: Props) {
     [effectiveFacultyId, props.departments],
   );
 
-  const deptMatch = useMemo(
-    () => matchDepartment(deptQuery, effectiveFacultyId, props.departments),
-    [deptQuery, effectiveFacultyId, props.departments],
+  const programmeMatch = useMemo(
+    () => matchDepartment(programmeQuery, effectiveFacultyId, props.departments),
+    [programmeQuery, effectiveFacultyId, props.departments],
   );
 
   async function submit(formData: FormData) {
@@ -50,17 +51,31 @@ export function StudentRegistration(props: Props) {
     formData.set("photo", photo);
     formData.set("organizationId", props.organizationId);
     if (facultyMatch.matched) formData.set("facultyId", facultyMatch.matched.id);
-    if (deptMatch.matched) formData.set("departmentId", deptMatch.matched.id);
-    const result = await registerStudent(formData);
-    setPending(false);
-    setOk(result.ok);
-    setMessage(result.message);
+    // The programme the student names is their department. When it matches
+    // a programme the institution already has, send that exact spelling so
+    // the stored department is the existing one.
+    formData.set("programme", programmeMatch.matched?.name ?? programmeQuery.trim());
+    try {
+      const result = await registerStudent(formData);
+      setOk(result.ok);
+      setMessage(result.message);
+      if (result.ok && "code" in result && result.code === "ALREADY_REGISTERED") {
+        setAlreadyRegistered(true);
+      }
+    } catch {
+      // A dropped connection must not strand the student on "Saving…" or
+      // lose the form: the entered details and photograph stay in place.
+      setOk(false);
+      setMessage("The connection dropped before registration finished. Your details and photograph are still here. Check your network and submit again.");
+    } finally {
+      setPending(false);
+    }
   }
 
-  if (!props.faculties.length || !props.departments.length) {
+  if (!props.faculties.length) {
     return (
       <p role="status">
-        This institution has not added a faculty and department yet. Ask an administrator to finish school setup.
+        This institution has not added a faculty yet. Ask an administrator to finish school setup.
       </p>
     );
   }
@@ -122,36 +137,31 @@ export function StudentRegistration(props: Props) {
       />
 
       <label>
-        Department (type to match or select below)
+        Programme of study (type to match or enter yours)
         <input
           type="text"
-          list="department-suggestions"
-          value={deptQuery}
-          onChange={(e) => setDeptQuery(e.target.value)}
+          name="programme"
+          list="programme-suggestions"
+          value={programmeQuery}
+          onChange={(e) => setProgrammeQuery(e.target.value)}
           placeholder="e.g. Computer Science or CSC"
+          required
+          maxLength={160}
         />
-        <datalist id="department-suggestions">
+        <datalist id="programme-suggestions">
           {departments.map((d) => (
             <option key={d.id} value={d.name} />
           ))}
         </datalist>
-        {deptQuery.trim() ? (
+        {programmeQuery.trim() ? (
           <small>
-            {deptMatch.matched
-              ? `Matched department: ${deptMatch.matched.name}`
-              : "Unmatched department name — your administrator can verify it without creating duplicates."}
+            {programmeMatch.matched
+              ? `Matched programme: ${programmeMatch.matched.name}`
+              : "This programme is new here. It will be added under the selected faculty when you register."}
           </small>
         ) : null}
       </label>
-
-      <CustomDropdown
-        name="departmentId"
-        label="Verified Department"
-        defaultValue={deptMatch.matched?.id ?? departments[0]?.id ?? ""}
-        key={`${effectiveFacultyId}-${deptMatch.matched?.id ?? ""}`}
-        options={departments.map((department) => ({ value: department.id, label: department.name }))}
-        required
-      />
+      <p>Your programme is your department. Students in the same faculty can be in different programmes.</p>
 
       <label>
         Academic level
@@ -184,6 +194,13 @@ export function StudentRegistration(props: Props) {
         {pending ? "Saving…" : "Submit registration"}
       </button>
       {message ? <FeedbackNotice ok={ok} message={message} /> : null}
+      {alreadyRegistered ? (
+        <p>
+          <a className="button-primary" href={`/attend/check?org=${props.organizationId}`}>
+            Go to attendance check-in
+          </a>
+        </p>
+      ) : null}
     </form>
   );
 }

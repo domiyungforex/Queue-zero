@@ -30,6 +30,7 @@ import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { captureAnalytics } from "@/lib/analytics/client";
 import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
 import { assessAttendanceLocation, geolocationFailureMessage } from "@/lib/school/location";
+import { matchDepartment } from "@/lib/school/classification";
 import { captureBestLocationFix, type CapturedLocationFix } from "@/lib/school/best-fix";
 import styles from "./attendance-scan.module.css";
 
@@ -103,6 +104,7 @@ export function StudentScan({
   const [selfRegistration, setSelfRegistration] = useState(false);
   const [directory, setDirectory] = useState<{ faculties: { id: string; name: string }[]; departments: { id: string; faculty_id: string; name: string }[] } | null>(null);
   const [facultyId, setFacultyId] = useState("");
+  const [programmeQuery, setProgrammeQuery] = useState("");
   const [referencePhoto, setReferencePhoto] = useState<string | null>(null);
   const [registering, setRegistering] = useState(false);
   const [firstRegistration, setFirstRegistration] = useState(false);
@@ -217,7 +219,7 @@ export function StudentScan({
         setVerifiedStudent({
           full_name: res.full_name || "",
           matric_number: res.matric_number || matric,
-          programme: res.department || res.programme,
+          programme: res.programme || res.department,
           level: res.level,
         });
         setFullName(res.full_name || "");
@@ -257,6 +259,10 @@ export function StudentScan({
     setLookupError("");
     formData.set("photo", referencePhoto);
     formData.set("matricNumber", matricNumber.trim());
+    // The programme the student names is their department. When it matches
+    // a programme the institution already has, send that exact spelling.
+    const programmeMatch = matchDepartment(programmeQuery, facultyId, directory?.departments ?? []);
+    formData.set("programme", programmeMatch.matched?.name ?? programmeQuery.trim());
     try {
       const result = await registerForAttendanceSession(token, formData);
       if (!result.ok) {
@@ -703,22 +709,36 @@ export function StudentScan({
                         name="facultyId"
                         label="Faculty"
                         value={facultyId}
-                        onChange={setFacultyId}
+                        onChange={(id) => {
+                          setFacultyId(id);
+                          setProgrammeQuery("");
+                        }}
                         options={directory.faculties.map((faculty) => ({ value: faculty.id, label: faculty.name }))}
                         required
                       />
                     </div>
                     <div className={styles.fieldGroup}>
-                      <CustomDropdown
-                        name="departmentId"
-                        label="Department"
-                        key={facultyId}
-                        defaultValue={directory.departments.find((d) => d.faculty_id === facultyId)?.id ?? ""}
-                        options={directory.departments
-                          .filter((department) => department.faculty_id === facultyId)
-                          .map((department) => ({ value: department.id, label: department.name }))}
+                      <label htmlFor="registerProgramme" className={styles.fieldLabel}>Programme of study</label>
+                      <input
+                        id="registerProgramme"
+                        name="programme"
+                        className={styles.textInput}
                         required
+                        maxLength={160}
+                        autoComplete="off"
+                        list="scan-programme-suggestions"
+                        placeholder="e.g. Computer Science"
+                        value={programmeQuery}
+                        onChange={(e) => setProgrammeQuery(e.target.value)}
                       />
+                      <datalist id="scan-programme-suggestions">
+                        {directory.departments
+                          .filter((department) => department.faculty_id === facultyId)
+                          .map((department) => (
+                            <option key={department.id} value={department.name} />
+                          ))}
+                      </datalist>
+                      <p>Your programme is your department. Students in the same faculty can be in different programmes.</p>
                     </div>
                     <div className={styles.fieldGroup}>
                       <label htmlFor="registerLevel" className={styles.fieldLabel}>Academic level</label>
