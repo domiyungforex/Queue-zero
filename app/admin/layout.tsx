@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await requirePlatformAdmin();
+  const initial = (admin.email?.trim().charAt(0) || "T").toUpperCase();
   return (
     <div className={styles.shell}>
       <aside className={styles.sidebar}>
@@ -17,14 +18,20 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </span>
           <span className={styles.brandName}>Turnmark</span>
         </div>
-        <p className={styles.brandSub}>
-          Platform Admin
-          <br />
-          {admin.email}
-        </p>
         <AdminNav />
+        <div className={styles.avatar} title={admin.email} aria-label={`Signed in as ${admin.email}`}>
+          {initial}
+        </div>
       </aside>
-      <main className={styles.main}>{children}</main>
+      <div className={styles.content}>
+        <div className={styles.topbar}>
+          <span className={styles.topbarTitle}>Platform Admin</span>
+          <div className={styles.topbarRight}>
+            <span className={styles.topbarEmail}>{admin.email}</span>
+          </div>
+        </div>
+        <main className={styles.main}>{children}</main>
+      </div>
     </div>
   );
 }

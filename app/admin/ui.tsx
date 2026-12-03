@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatAdminNumber, formatCellValue, pageHref, totalPagesFor } from "@/lib/admin/format";
+import { CountUp, type CountUpSpec } from "./count-up";
 import styles from "./admin.module.css";
 
 /** Badge styling by status value, shared by every admin table. */
@@ -42,13 +43,33 @@ export function PageHead({
   );
 }
 
-export function StatCards({ items, label }: { items: Array<{ label: string; value: string }>; label: string }) {
+export type StatCardItem = {
+  label: string;
+  value: string;
+  /** Optional icon shown in a tinted rounded square above the label. */
+  icon?: ReactNode;
+  /** When set, the value counts up to this figure on load. */
+  countUp?: CountUpSpec;
+};
+
+export function StatCards({ items, label }: { items: Array<StatCardItem>; label: string }) {
   return (
     <section className={styles.cards} aria-label={label}>
       {items.map((item) => (
         <div key={item.label} className={styles.card}>
+          {item.icon ? (
+            <div className={styles.cardIcon} aria-hidden="true">
+              {item.icon}
+            </div>
+          ) : null}
           <p className={styles.cardLabel}>{item.label}</p>
-          <p className={styles.cardValue}>{item.value}</p>
+          <p className={styles.cardValue}>
+            {item.countUp ? (
+              <CountUp to={item.countUp.to} kind={item.countUp.kind} currency={item.countUp.currency} />
+            ) : (
+              item.value
+            )}
+          </p>
         </div>
       ))}
     </section>
@@ -75,9 +96,19 @@ export function Panel({
   );
 }
 
-export function FilterChips({ items, label }: { items: Array<{ label: string; href: string; active: boolean }>; label: string }) {
+export function FilterChips({
+  items,
+  label,
+  heading,
+}: {
+  items: Array<{ label: string; href: string; active: boolean }>;
+  label: string;
+  /** Optional visible group label, for pages with one chip group per filter attribute. */
+  heading?: string;
+}) {
   return (
     <div className={styles.chips} aria-label={label}>
+      {heading ? <span className={styles.chipGroupLabel}>{heading}</span> : null}
       {items.map((item) => (
         <Link key={item.label} href={item.href} className={`${styles.chip} ${item.active ? styles.chipActive : ""}`}>
           {item.label}

@@ -1,6 +1,6 @@
 import { ADMIN_PAGE_SIZE, LEDGER_TYPES, listLedger, type Row } from "@/lib/admin/queries";
-import { formatAdminDate, formatMoneyMinor, parsePageParam } from "@/lib/admin/format";
-import { AdminTable, PageHead, Pager, StatusBadge } from "../../ui";
+import { formatAdminDate, formatMoneyMinor, pageHref, parsePageParam } from "@/lib/admin/format";
+import { AdminTable, FilterChips, PageHead, Pager, StatusBadge } from "../../ui";
 import { BillingNav } from "../billing-nav";
 import styles from "../../admin.module.css";
 
@@ -34,19 +34,18 @@ export default async function AdminLedgerPage({
       />
       <BillingNav active="ledger" />
 
-      <form className={styles.searchRow} method="get" action="/admin/billing/ledger">
-        <select className={styles.select} name="type" defaultValue={type} aria-label="Filter by transaction type">
-          <option value="">All types</option>
-          {LEDGER_TYPES.map((value) => (
-            <option key={value} value={value}>
-              {value.replaceAll("_", " ")}
-            </option>
-          ))}
-        </select>
-        <button className={styles.searchButton} type="submit">
-          Filter
-        </button>
-      </form>
+      <FilterChips
+        label="Filter ledger by transaction type"
+        heading="Type"
+        items={[
+          { label: "All types", href: pageHref("/admin/billing/ledger", {}, 1), active: type === "" },
+          ...LEDGER_TYPES.map((value) => ({
+            label: value.replaceAll("_", " "),
+            href: pageHref("/admin/billing/ledger", { type: value }, 1),
+            active: type === value,
+          })),
+        ]}
+      />
 
       <section className={styles.panel}>
         <AdminTable

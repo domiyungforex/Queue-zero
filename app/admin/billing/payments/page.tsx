@@ -4,8 +4,8 @@ import {
   listAssignmentPayments,
   type Row,
 } from "@/lib/admin/queries";
-import { formatAdminDate, formatMoneyMinor, parsePageParam } from "@/lib/admin/format";
-import { AdminTable, PageHead, Pager, StatusBadge } from "../../ui";
+import { formatAdminDate, formatMoneyMinor, pageHref, parsePageParam } from "@/lib/admin/format";
+import { AdminTable, FilterChips, PageHead, Pager, StatusBadge } from "../../ui";
 import { BillingNav } from "../billing-nav";
 import styles from "../../admin.module.css";
 
@@ -39,19 +39,18 @@ export default async function AdminAssignmentPaymentsPage({
       />
       <BillingNav active="payments" />
 
-      <form className={styles.searchRow} method="get" action="/admin/billing/payments">
-        <select className={styles.select} name="status" defaultValue={status} aria-label="Filter by status">
-          <option value="">Any status</option>
-          {ASSIGNMENT_PAYMENT_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <button className={styles.searchButton} type="submit">
-          Filter
-        </button>
-      </form>
+      <FilterChips
+        label="Filter assignment payments by status"
+        heading="Status"
+        items={[
+          { label: "Any status", href: pageHref("/admin/billing/payments", {}, 1), active: status === "" },
+          ...ASSIGNMENT_PAYMENT_STATUSES.map((value) => ({
+            label: value,
+            href: pageHref("/admin/billing/payments", { status: value }, 1),
+            active: status === value,
+          })),
+        ]}
+      />
 
       <section className={styles.panel}>
         <AdminTable

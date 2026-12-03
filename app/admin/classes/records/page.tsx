@@ -4,8 +4,8 @@ import {
   listAttendanceRecords,
   type Row,
 } from "@/lib/admin/queries";
-import { formatAdminDate, parsePageParam } from "@/lib/admin/format";
-import { AdminTable, PageHead, Pager, StatusBadge } from "../../ui";
+import { formatAdminDate, pageHref, parsePageParam } from "@/lib/admin/format";
+import { AdminTable, FilterChips, PageHead, Pager, StatusBadge } from "../../ui";
 import { ClassesNav } from "../classes-nav";
 import styles from "../../admin.module.css";
 
@@ -63,18 +63,28 @@ export default async function AdminAttendanceRecordsPage({
           placeholder="Session id (optional)…"
           aria-label="Filter by session id"
         />
-        <select className={styles.select} name="status" defaultValue={status} aria-label="Filter by status">
-          <option value="">Any status</option>
-          {ATTENDANCE_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {value.replaceAll("_", " ")}
-            </option>
-          ))}
-        </select>
+        {status ? <input type="hidden" name="status" value={status} /> : null}
         <button className={styles.searchButton} type="submit">
           Filter
         </button>
       </form>
+
+      <FilterChips
+        label="Filter attendance records by status"
+        heading="Status"
+        items={[
+          {
+            label: "Any status",
+            href: pageHref("/admin/classes/records", { session: sessionId, student: studentSearch }, 1),
+            active: status === "",
+          },
+          ...ATTENDANCE_STATUSES.map((value) => ({
+            label: value.replaceAll("_", " "),
+            href: pageHref("/admin/classes/records", { session: sessionId, student: studentSearch, status: value }, 1),
+            active: status === value,
+          })),
+        ]}
+      />
 
       <section className={styles.panel}>
         <AdminTable

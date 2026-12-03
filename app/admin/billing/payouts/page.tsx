@@ -5,8 +5,8 @@ import {
   WITHDRAWAL_STATUSES,
   type Row,
 } from "@/lib/admin/queries";
-import { formatAdminDate, formatMoneyMinor, parsePageParam } from "@/lib/admin/format";
-import { AdminTable, PageHead, Pager, StatusBadge } from "../../ui";
+import { formatAdminDate, formatMoneyMinor, pageHref, parsePageParam } from "@/lib/admin/format";
+import { AdminTable, FilterChips, PageHead, Pager, StatusBadge } from "../../ui";
 import { BillingNav } from "../billing-nav";
 import styles from "../../admin.module.css";
 
@@ -46,19 +46,18 @@ export default async function AdminPayoutsPage({
             ? "Requests from lecturers and organisations."
             : `${withdrawals.total} request${withdrawals.total === 1 ? "" : "s"}, newest first.`}
         </p>
-        <form className={styles.searchRow} method="get" action="/admin/billing/payouts">
-          <select className={styles.select} name="status" defaultValue={status} aria-label="Filter withdrawals by status">
-            <option value="">Any status</option>
-            {WITHDRAWAL_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-          <button className={styles.searchButton} type="submit">
-            Filter
-          </button>
-        </form>
+        <FilterChips
+          label="Filter withdrawals by status"
+          heading="Status"
+          items={[
+            { label: "Any status", href: pageHref("/admin/billing/payouts", {}, 1), active: status === "" },
+            ...WITHDRAWAL_STATUSES.map((value) => ({
+              label: value,
+              href: pageHref("/admin/billing/payouts", { status: value }, 1),
+              active: status === value,
+            })),
+          ]}
+        />
         <AdminTable
           rows={withdrawals ? withdrawals.rows : null}
           emptyText="No withdrawal requests match this filter."

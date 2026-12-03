@@ -7,8 +7,8 @@ import {
   SUBSCRIPTION_STATUSES,
   type Row,
 } from "@/lib/admin/queries";
-import { formatAdminDate, formatAdminNumber, formatMoneyMinor, parsePageParam } from "@/lib/admin/format";
-import { AdminTable, PageHead, Pager, StatCards, StatusBadge } from "../ui";
+import { formatAdminDate, formatAdminNumber, formatMoneyMinor, pageHref, parsePageParam } from "@/lib/admin/format";
+import { AdminTable, FilterChips, PageHead, Pager, StatCards, StatusBadge } from "../ui";
 import { BillingNav } from "./billing-nav";
 import styles from "../admin.module.css";
 
@@ -64,19 +64,18 @@ export default async function AdminBillingPage({
             ? "One subscription record per organisation."
             : `${subscriptions.total} subscription record${subscriptions.total === 1 ? "" : "s"}.`}
         </p>
-        <form className={styles.searchRow} method="get" action="/admin/billing">
-          <select className={styles.select} name="status" defaultValue={status} aria-label="Filter subscriptions by status">
-            <option value="">Any status</option>
-            {SUBSCRIPTION_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {value.replace("_", " ")}
-              </option>
-            ))}
-          </select>
-          <button className={styles.searchButton} type="submit">
-            Filter
-          </button>
-        </form>
+        <FilterChips
+          label="Filter subscriptions by status"
+          heading="Status"
+          items={[
+            { label: "Any status", href: pageHref("/admin/billing", {}, 1), active: status === "" },
+            ...SUBSCRIPTION_STATUSES.map((value) => ({
+              label: value.replace("_", " "),
+              href: pageHref("/admin/billing", { status: value }, 1),
+              active: status === value,
+            })),
+          ]}
+        />
         <AdminTable
           rows={subscriptions ? subscriptions.rows : null}
           emptyText="No subscriptions match this filter."

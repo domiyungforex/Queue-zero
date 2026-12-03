@@ -1,6 +1,6 @@
 import { ADMIN_PAGE_SIZE, listBookings } from "@/lib/admin/queries";
-import { formatAdminDate, parsePageParam } from "@/lib/admin/format";
-import { AdminTable, PageHead, Pager, StatusBadge } from "../ui";
+import { formatAdminDate, pageHref, parsePageParam } from "@/lib/admin/format";
+import { AdminTable, FilterChips, PageHead, Pager, StatusBadge } from "../ui";
 import styles from "../admin.module.css";
 
 export const dynamic = "force-dynamic";
@@ -45,14 +45,7 @@ export default async function AdminBookingsPage({
       />
 
       <form className={styles.searchRow} method="get" action="/admin/bookings">
-        <select className={styles.select} name="status" defaultValue={status} aria-label="Filter by status">
-          <option value="">Any status</option>
-          {BOOKING_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {value.replaceAll("_", " ")}
-            </option>
-          ))}
-        </select>
+        {status ? <input type="hidden" name="status" value={status} /> : null}
         <input
           className={styles.select}
           type="date"
@@ -64,6 +57,19 @@ export default async function AdminBookingsPage({
           Filter
         </button>
       </form>
+
+      <FilterChips
+        label="Filter bookings by status"
+        heading="Status"
+        items={[
+          { label: "Any status", href: pageHref("/admin/bookings", { date }, 1), active: status === "" },
+          ...BOOKING_STATUSES.map((value) => ({
+            label: value.replaceAll("_", " "),
+            href: pageHref("/admin/bookings", { date, status: value }, 1),
+            active: status === value,
+          })),
+        ]}
+      />
 
       <section className={styles.panel}>
         <AdminTable

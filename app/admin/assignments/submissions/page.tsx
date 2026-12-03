@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ADMIN_PAGE_SIZE, listSubmissions, SUBMISSION_STATUSES, type Row } from "@/lib/admin/queries";
-import { formatAdminDate, parsePageParam } from "@/lib/admin/format";
-import { AdminTable, PageHead, Pager, StatusBadge } from "../../ui";
+import { formatAdminDate, pageHref, parsePageParam } from "@/lib/admin/format";
+import { AdminTable, FilterChips, PageHead, Pager, StatusBadge } from "../../ui";
 import styles from "../../admin.module.css";
 
 export const dynamic = "force-dynamic";
@@ -33,19 +33,18 @@ export default async function AdminSubmissionsPage({
         }
       />
 
-      <form className={styles.searchRow} method="get" action="/admin/assignments/submissions">
-        <select className={styles.select} name="status" defaultValue={status} aria-label="Filter by status">
-          <option value="">Any status</option>
-          {SUBMISSION_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {value.replaceAll("_", " ")}
-            </option>
-          ))}
-        </select>
-        <button className={styles.searchButton} type="submit">
-          Filter
-        </button>
-      </form>
+      <FilterChips
+        label="Filter submissions by status"
+        heading="Status"
+        items={[
+          { label: "Any status", href: pageHref("/admin/assignments/submissions", {}, 1), active: status === "" },
+          ...SUBMISSION_STATUSES.map((value) => ({
+            label: value.replaceAll("_", " "),
+            href: pageHref("/admin/assignments/submissions", { status: value }, 1),
+            active: status === value,
+          })),
+        ]}
+      />
 
       <section className={styles.panel}>
         <AdminTable

@@ -1,4 +1,14 @@
 import Link from "next/link";
+import {
+  Banknote,
+  Building2,
+  CalendarCheck,
+  CreditCard,
+  GraduationCap,
+  Layers,
+  Ticket,
+  Users,
+} from "lucide-react";
 import { getOverviewV2, getPrimaryMetrics } from "@/lib/admin/queries";
 import {
   formatAdminDate,
@@ -16,18 +26,64 @@ export const dynamic = "force-dynamic";
 export default async function AdminOverviewPage() {
   const [overview, metrics] = await Promise.all([getOverviewV2(), getPrimaryMetrics()]);
   const counts = overview.counts;
+  const numberCountUp = (value: number | null) =>
+    typeof value === "number" ? { to: value, kind: "number" as const } : undefined;
   const stats = [
-    { label: "Organisations", value: formatAdminNumber(counts.organisations) },
-    { label: "People", value: formatAdminNumber(counts.people) },
-    { label: "Queues", value: formatAdminNumber(counts.queues) },
-    { label: "Tickets today", value: formatAdminNumber(counts.ticketsToday) },
-    { label: "Bookings today", value: formatAdminNumber(counts.bookingsToday) },
-    { label: "Attendance records", value: formatAdminNumber(counts.attendanceRecords) },
-    { label: "Active subscriptions", value: formatAdminNumber(counts.activeSubscriptions) },
-    { label: "Revenue (confirmed student payments)", value: formatMoneyMinor(counts.revenueMinor, "NGN") },
+    {
+      label: "Organisations",
+      value: formatAdminNumber(counts.organisations),
+      icon: <Building2 size={20} />,
+      countUp: numberCountUp(counts.organisations),
+    },
+    {
+      label: "People",
+      value: formatAdminNumber(counts.people),
+      icon: <Users size={20} />,
+      countUp: numberCountUp(counts.people),
+    },
+    {
+      label: "Queues",
+      value: formatAdminNumber(counts.queues),
+      icon: <Layers size={20} />,
+      countUp: numberCountUp(counts.queues),
+    },
+    {
+      label: "Tickets today",
+      value: formatAdminNumber(counts.ticketsToday),
+      icon: <Ticket size={20} />,
+      countUp: numberCountUp(counts.ticketsToday),
+    },
+    {
+      label: "Bookings today",
+      value: formatAdminNumber(counts.bookingsToday),
+      icon: <CalendarCheck size={20} />,
+      countUp: numberCountUp(counts.bookingsToday),
+    },
+    {
+      label: "Attendance records",
+      value: formatAdminNumber(counts.attendanceRecords),
+      icon: <GraduationCap size={20} />,
+      countUp: numberCountUp(counts.attendanceRecords),
+    },
+    {
+      label: "Active subscriptions",
+      value: formatAdminNumber(counts.activeSubscriptions),
+      icon: <CreditCard size={20} />,
+      countUp: numberCountUp(counts.activeSubscriptions),
+    },
+    {
+      label: "Revenue (confirmed student payments)",
+      value: formatMoneyMinor(counts.revenueMinor, "NGN"),
+      icon: <Banknote size={20} />,
+      countUp:
+        typeof counts.revenueMinor === "number"
+          ? { to: counts.revenueMinor, kind: "money" as const, currency: "NGN" }
+          : undefined,
+    },
   ];
   const anyCountFailed = Object.values(counts).some((value) => value === null);
   const maxBar = overview.days ? Math.max(1, ...overview.days.map((day) => Math.max(day.tickets, day.organisations))) : 1;
+  const peakTickets = overview.days ? Math.max(0, ...overview.days.map((day) => day.tickets)) : 0;
 
   return (
     <>
@@ -97,7 +153,9 @@ export default async function AdminOverviewPage() {
                   <span className={styles.barValue}>{day.tickets > 0 ? day.tickets : ""}</span>
                   <div className={styles.barTrack}>
                     <span
-                      className={styles.barTickets}
+                      className={`${styles.barTickets} ${
+                        day.tickets > 0 && day.tickets === peakTickets ? styles.barTicketsHot : ""
+                      }`}
                       style={{ height: `${Math.max(3, (day.tickets / maxBar) * 100)}%` }}
                       title={`${day.tickets} tickets on ${day.date}`}
                     />
@@ -114,6 +172,9 @@ export default async function AdminOverviewPage() {
             <div className={styles.legend}>
               <span className={styles.legendItem}>
                 <span className={`${styles.legendSwatch} ${styles.legendTickets}`} /> Tickets
+              </span>
+              <span className={styles.legendItem}>
+                <span className={`${styles.legendSwatch} ${styles.legendHot}`} /> Peak day
               </span>
               <span className={styles.legendItem}>
                 <span className={`${styles.legendSwatch} ${styles.legendOrgs}`} /> New organisations

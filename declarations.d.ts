@@ -11,6 +11,7 @@ declare module "lucide-react" {
 
   export type LucideIcon = ComponentType<LucideProps>;
 
+  export const Activity: LucideIcon;
   export const AlertCircle: LucideIcon;
   export const Apple: LucideIcon;
   export const ArrowDown: LucideIcon;
@@ -35,6 +36,7 @@ declare module "lucide-react" {
   export const Clock3: LucideIcon;
   export const Copy: LucideIcon;
   export const CreditCard: LucideIcon;
+  export const Database: LucideIcon;
   export const Download: LucideIcon;
   export const ExternalLink: LucideIcon;
   export const GraduationCap: LucideIcon;
