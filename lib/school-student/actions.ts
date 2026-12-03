@@ -48,6 +48,7 @@ const rosterSchema = z.object({
   matric_number: z.string().optional(),
   level: z.string().optional(),
   programme: z.string().optional(),
+  department: z.string().nullable().optional(),
   message: z.string().optional(),
 });
 
@@ -94,7 +95,7 @@ export async function lookupVerifiedStudent(tokenString: string, matricNumber: s
         matric_number: rosterBody.data.matric_number ?? matric,
         level: rosterBody.data.level,
         programme: rosterBody.data.programme,
-        department: rosterBody.data.programme,
+        department: rosterBody.data.department ?? undefined,
       };
     }
 
@@ -115,7 +116,6 @@ export async function lookupVerifiedStudent(tokenString: string, matricNumber: s
         level: identifiedBody.data.level,
         faculty: identifiedBody.data.faculty,
         department: identifiedBody.data.department,
-        programme: identifiedBody.data.department,
       };
     }
 

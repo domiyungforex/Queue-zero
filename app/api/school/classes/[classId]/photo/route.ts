@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createJoinSupabaseClient } from "@/lib/db/join-server";
 import { decodeAttendancePhoto } from "@/lib/school/photo-quality";
@@ -9,7 +9,7 @@ import { validateAttendanceToken, ExpiredAttendanceQr } from "@/lib/qr/validatio
 import { checkRateLimit, clientIpFromRequest } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
-export const maxDuration = 10;
+export const maxDuration = 30;
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -24,17 +24,32 @@ const bodySchema = z.object({
 });
 
 export async function POST(
-  request: Request,
+  request: NextRequest,
   { params }: { params: Promise<{ classId: string }> }
 ) {
   try {
+    // A whole class behind one school network shares a single public IP, so
+    // a low per-IP cap blocked every student after the first few uploads.
+    // The per-IP limit is now only a high safety ceiling; the real throttle
+    // is the attendance device cookie, where 10 uploads a minute is far
+    // above the one or two selfies a single student sends per check-in.
     const ip = clientIpFromRequest(request);
-    const rate = checkRateLimit(`photo:${ip}`, { limit: 20, windowMs: 60_000 });
-    if (!rate.allowed) {
+    const ipRate = checkRateLimit(`photo:ip:${ip}`, { limit: 600, windowMs: 60_000 });
+    if (!ipRate.allowed) {
       return NextResponse.json(
         { error: "Too many upload attempts. Please wait a moment and try again." },
-        { status: 429, headers: { ...headers, "Retry-After": String(rate.retryAfterSeconds) } },
+        { status: 429, headers: { ...headers, "Retry-After": String(ipRate.retryAfterSeconds) } },
       );
+    }
+    const deviceId = request.cookies.get("turnmark-attendance-device")?.value;
+    if (deviceId) {
+      const deviceRate = checkRateLimit(`photo:device:${deviceId}`, { limit: 10, windowMs: 60_000 });
+      if (!deviceRate.allowed) {
+        return NextResponse.json(
+          { error: "Too many upload attempts from this device. Please wait a moment and try again." },
+          { status: 429, headers: { ...headers, "Retry-After": String(deviceRate.retryAfterSeconds) } },
+        );
+      }
     }
 
     const { classId } = await params;

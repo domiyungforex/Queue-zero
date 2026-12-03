@@ -3,6 +3,8 @@ const name = z.string().trim().min(1).max(160);
 const studentSchema = z.object({
   full_name: name,
   matric_number: z.string().trim().min(1).max(80),
+  programme: z.string().trim().min(1).max(160).optional(),
+  level: z.string().trim().min(1).max(40).optional(),
 });
 export const schoolInputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("faculty"), name }),
@@ -57,9 +59,8 @@ export function parseStudentCsvPreview(input: string) {
   const allowed = new Set(["name","full_name","student_name","student","matric_number","matric","matric_no","mat_no","student_id","programme","program","major","course_of_study","department","level","academic_level","year","email"]);
   const nameIndex = header?.findIndex(v => ["name","full_name","student_name","student"].includes(v)) ?? -1;
   const matricIndex = header?.findIndex(v => ["matric_number","matric","matric_no","mat_no","student_id"].includes(v)) ?? -1;
-  const _programmeIndex = header?.findIndex(v => ["programme","program","major","course_of_study","department"].includes(v)) ?? -1;
-  const _levelIndex = header?.findIndex(v => ["level","academic_level","year"].includes(v)) ?? -1;
-  void _programmeIndex; void _levelIndex;
+  const programmeIndex = header?.findIndex(v => ["programme","program","major","course_of_study","department"].includes(v)) ?? -1;
+  const levelIndex = header?.findIndex(v => ["level","academic_level","year"].includes(v)) ?? -1;
   const emailIndex = header?.indexOf("email") ?? -1;
   if (!header || nameIndex < 0 || matricIndex < 0 || new Set(header).size !== header.length || header.some(value => !allowed.has(value))) throw new Error("Use required columns matric_number, student_name; programme and level are optional.");
   if (!rows.length || rows.length > 500) throw new Error("Include between 1 and 500 students.");
@@ -70,6 +71,11 @@ export function parseStudentCsvPreview(input: string) {
     const parsed = studentSchema.safeParse({
       full_name: values[nameIndex].trim(),
       matric_number: values[matricIndex].trim(),
+      // The roster's programme and level columns describe the student, so
+      // they travel with the row: the programme becomes the student's
+      // department at import time.
+      ...(programmeIndex >= 0 && values[programmeIndex].trim() ? { programme: values[programmeIndex].trim() } : {}),
+      ...(levelIndex >= 0 && values[levelIndex].trim() ? { level: values[levelIndex].trim() } : {}),
     });
     if (!parsed.success) { invalid++; return; }
     const key = parsed.data.matric_number.toLowerCase().replace(/\s+/g, "");
