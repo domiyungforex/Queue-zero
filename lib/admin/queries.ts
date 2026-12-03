@@ -478,6 +478,7 @@ export async function listOrganisationsV2(opts: {
 export type OrganisationDetailV2 = {
   business: Row;
   subscription: Row | null;
+  workspaceProfile: Row | null;
   planName: string | null;
   members: Array<Row & { personName: string | null; personEmail: string | null }> | null;
   units: Row[] | null;
@@ -495,7 +496,7 @@ export async function getOrganisationDetailV2(id: string): Promise<OrganisationD
     const { data: business, error } = await db.from("businesses").select("*").eq("id", id).maybeSingle();
     if (error || !business) return null;
     const today = todayUtc();
-    const [membersRes, unitsRes, queuesRes, subscriptionRes, bookingsRes, recentBookingsRes, sessions, records, flags] =
+    const [membersRes, unitsRes, queuesRes, subscriptionRes, bookingsRes, recentBookingsRes, sessions, records, flags, profileRes] =
       await Promise.all([
         db.from("business_members").select("*").eq("business_id", id).order("created_at", { ascending: true }),
         db.from("organization_units").select("*").eq("organization_id", id).order("created_at", { ascending: true }),
@@ -518,6 +519,7 @@ export async function getOrganisationDetailV2(id: string): Promise<OrganisationD
             .is("resolved_at", null);
           return flagError ? null : (count ?? 0);
         })(),
+        db.from("organization_workspace_profiles").select("*").eq("business_id", id).maybeSingle(),
       ]);
 
     // Plan display name from the plans reference table, when present.
@@ -606,6 +608,7 @@ export async function getOrganisationDetailV2(id: string): Promise<OrganisationD
     return {
       business: asRow(business),
       subscription,
+      workspaceProfile: profileRes.error ? null : profileRes.data ? asRow(profileRes.data) : null,
       planName,
       members,
       units: unitsRes.error ? null : ((unitsRes.data ?? []) as Row[]),

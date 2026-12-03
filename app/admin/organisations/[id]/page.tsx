@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getOrganisationDetailV2, type Row } from "@/lib/admin/queries";
 import { formatAdminDate, formatAdminNumber } from "@/lib/admin/format";
 import { AdminTable, PageHead, Panel, RecordFields, StatCards, StatusBadge } from "../../ui";
+import { AdminActions } from "./admin-actions";
 import styles from "../../admin.module.css";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +55,27 @@ export default async function AdminOrganisationDetailPage({
         ) : (
           <RecordFields record={detail.subscription} />
         )}
+      </Panel>
+
+      <Panel title="Admin actions" sub="Platform controls for this organisation. Changes apply immediately.">
+        <AdminActions
+          businessId={id}
+          hasWorkspaceProfile={detail.workspaceProfile !== null}
+          verificationStatus={detail.workspaceProfile ? str(detail.workspaceProfile, "verification_status") : null}
+          legalName={detail.workspaceProfile ? str(detail.workspaceProfile, "legal_name") : null}
+          subscription={
+            detail.subscription
+              ? {
+                  plan: str(detail.subscription, "plan"),
+                  status: str(detail.subscription, "status"),
+                  periodEnd: str(detail.subscription, "current_period_end")
+                    ? formatAdminDate(str(detail.subscription, "current_period_end"))
+                    : null,
+                }
+              : null
+          }
+          storedTier={str(business, "subscription_tier")}
+        />
       </Panel>
 
       <Panel
