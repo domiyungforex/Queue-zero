@@ -6,8 +6,8 @@ import {
   TICKET_STATUSES,
   type Row,
 } from "@/lib/admin/queries";
-import { formatAdminDate, formatAdminDay, parsePageParam } from "@/lib/admin/format";
-import { PageHead, Pager, StatusBadge } from "../ui";
+import { formatAdminDate, formatAdminDay, pageHref, parsePageParam } from "@/lib/admin/format";
+import { FilterChips, PageHead, Pager, StatusBadge } from "../ui";
 import styles from "../admin.module.css";
 
 export const dynamic = "force-dynamic";
@@ -53,14 +53,7 @@ export default async function AdminTicketsPage({
           placeholder="Search by ticket number or customer name…"
           aria-label="Search tickets"
         />
-        <select className={styles.select} name="status" defaultValue={status} aria-label="Filter by status">
-          <option value="">Any status</option>
-          {TICKET_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {value.replace("_", " ")}
-            </option>
-          ))}
-        </select>
+        {status ? <input type="hidden" name="status" value={status} /> : null}
         <select className={styles.select} name="org" defaultValue={orgId} aria-label="Filter by organisation">
           <option value="">All organisations</option>
           {(orgOptions ?? []).map((org) => (
@@ -73,6 +66,23 @@ export default async function AdminTicketsPage({
           Filter
         </button>
       </form>
+
+      <FilterChips
+        label="Filter tickets by status"
+        heading="Status"
+        items={[
+          {
+            label: "Any status",
+            href: pageHref("/admin/tickets", { q: search, org: orgId }, 1),
+            active: status === "",
+          },
+          ...TICKET_STATUSES.map((value) => ({
+            label: value.replace("_", " "),
+            href: pageHref("/admin/tickets", { q: search, org: orgId, status: value }, 1),
+            active: status === value,
+          })),
+        ]}
+      />
 
       <section className={styles.panel}>
         {result === null ? (

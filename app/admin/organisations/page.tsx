@@ -4,9 +4,9 @@ import {
   SUBSCRIPTION_PLANS,
   SUBSCRIPTION_STATUSES,
 } from "@/lib/admin/queries";
-import { parsePageParam } from "@/lib/admin/format";
+import { pageHref, parsePageParam } from "@/lib/admin/format";
 import { OrganisationsTable } from "../organisations-table";
-import { PageHead, Pager } from "../ui";
+import { FilterChips, PageHead, Pager } from "../ui";
 import styles from "../admin.module.css";
 
 export const dynamic = "force-dynamic";
@@ -44,26 +44,42 @@ export default async function AdminOrganisationsPage({
           placeholder="Search organisations by name…"
           aria-label="Search organisations by name"
         />
-        <select className={styles.select} name="plan" defaultValue={plan} aria-label="Filter by plan">
-          <option value="">All plans</option>
-          {SUBSCRIPTION_PLANS.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <select className={styles.select} name="status" defaultValue={status} aria-label="Filter by subscription status">
-          <option value="">Any status</option>
-          {SUBSCRIPTION_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {value.replace("_", " ")}
-            </option>
-          ))}
-        </select>
+        {plan ? <input type="hidden" name="plan" value={plan} /> : null}
+        {status ? <input type="hidden" name="status" value={status} /> : null}
         <button className={styles.searchButton} type="submit">
-          Filter
+          Search
         </button>
       </form>
+
+      <FilterChips
+        label="Filter organisations by plan"
+        heading="Plan"
+        items={[
+          { label: "All plans", href: pageHref("/admin/organisations", { q: search, status }, 1), active: plan === "" },
+          ...SUBSCRIPTION_PLANS.map((value) => ({
+            label: value,
+            href: pageHref("/admin/organisations", { q: search, plan: value, status }, 1),
+            active: plan === value,
+          })),
+        ]}
+      />
+
+      <FilterChips
+        label="Filter organisations by subscription status"
+        heading="Status"
+        items={[
+          {
+            label: "Any status",
+            href: pageHref("/admin/organisations", { q: search, plan }, 1),
+            active: status === "",
+          },
+          ...SUBSCRIPTION_STATUSES.map((value) => ({
+            label: value.replace("_", " "),
+            href: pageHref("/admin/organisations", { q: search, plan, status: value }, 1),
+            active: status === value,
+          })),
+        ]}
+      />
 
       <section className={styles.panel}>
         {result === null ? (
