@@ -1,4 +1,4 @@
-export type AuthAction = "sign-in" | "sign-up" | "verify" | "resend";
+export type AuthAction = "sign-in" | "sign-up" | "verify" | "resend" | "account";
 
 export function normalizeAuthEmail(input: string) {
   return input.trim().toLowerCase();
@@ -79,6 +79,10 @@ export function authErrorMessage(cause: unknown, action: AuthAction) {
     text.includes("identifier_already_exists") ||
     text.includes("email_address_already_exists")
   ) {
+    // On the My account page the signed-in member is adding an address
+    // that belongs to a different account, so "sign in instead" would be
+    // wrong advice there.
+    if (action === "account") return "That email address is already used by another account.";
     return "An account with that email already exists. Sign in instead.";
   }
 
@@ -113,6 +117,7 @@ export function authErrorMessage(cause: unknown, action: AuthAction) {
     return "Too many attempts. Please wait a moment and try again.";
   }
 
+  if (action === "account") return "We couldn't update your account right now. Try again.";
   if (action === "sign-up") return "We couldn't create your account right now. Try again.";
   if (action === "verify") return "We couldn't verify that code right now. Try again.";
   if (action === "resend") return "We couldn't resend the code right now. Try again.";

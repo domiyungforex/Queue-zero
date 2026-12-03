@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { Building2, CreditCard, GraduationCap, Settings2 } from "lucide-react";
+import { Building2, CreditCard, GraduationCap, Settings2, UserRound } from "lucide-react";
 import { AuthNavigation } from "@/components/auth/auth-navigation";
 import { BusinessSelector } from "@/components/dashboard/business-selector";
 import { MobileWorkspaceSwitcher } from "@/components/dashboard/mobile-workspace-switcher";
@@ -90,6 +90,7 @@ export function WorkspaceDashboardShell({ children, membership, memberships, ins
         />
         <NotificationCenter key={`mobile:${membership.businessId}`} variant="mobile" businessId={membership.businessId} userId={userId} initial={notifications} />
         <details className={styles.mobileAccount}><summary aria-label="Open account menu">{userImageUrl ? <Image src={userImageUrl} width={36} height={36} alt="" unoptimized /> : initials || "TM"}</summary><div className={styles.mobileAccountMenu}>
+          <a href="/dashboard/account"><UserRound size={16} aria-hidden="true" />My account</a>
           {membership.role === "owner" && <><a href="/dashboard/settings"><Settings2 size={16} aria-hidden="true" />Workspace settings</a><a href="/dashboard/billing"><CreditCard size={16} aria-hidden="true" />Billing</a></>}
           <a href="/onboarding?new=workspace">Add workspace</a>
           <AuthNavigation showDashboard={false} />
