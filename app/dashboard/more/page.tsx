@@ -25,6 +25,7 @@ export default async function MorePage() {
         {membership.role === "owner" ? <MenuLink href="/dashboard/billing" icon={CreditCard} title="Billing" description="Plan and payment settings" /> : null}
       </div></section>
       <section><h2>Account</h2><div className={styles.menuCard}>
+        <MenuLink href="/dashboard/account" icon={UserRound} title="My account" description="Your name and sign-in email" />
         <MenuLink href="/contact" icon={CircleHelp} title="Help & Support" description="Get help with TuRnMaRk" />
         <MenuLink href="/privacy" icon={LockKeyhole} title="Privacy Policy" description="How TuRnMaRk handles data" />
         <div className={`${styles.menuLink} ${styles.danger}`}><span className={styles.icon}><UserRound size={18} aria-hidden="true" /></span><AuthNavigation showDashboard={false} /><span /></div>
