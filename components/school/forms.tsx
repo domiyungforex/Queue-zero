@@ -72,7 +72,8 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
   const [detectingLocation, setDetectingLocation] = useState(false);
   const [lat, setLat] = useState<string>("");
   const [lng, setLng] = useState<string>("");
-  const [geofenceRadius, setGeofenceRadius] = useState("100");
+  const [geofenceRadius, setGeofenceRadius] = useState("200");
+  const [pinAccuracy, setPinAccuracy] = useState<number | null>(null);
 
   const handleCaptureCurrentLocation = () => {
     if (!navigator.geolocation) {
@@ -84,6 +85,7 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
       (pos) => {
         setLat(pos.coords.latitude.toFixed(6));
         setLng(pos.coords.longitude.toFixed(6));
+        setPinAccuracy(Math.round(pos.coords.accuracy));
         setDetectingLocation(false);
       },
       (err) => {
@@ -216,21 +218,29 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
               </label>
               {useGeofence && (
                 <div className="school-geofence-fields">
-                  <p className="text-sm text-muted">Students must be inside this radius to mark attendance.</p>
+                  <p className="text-sm text-muted">Check-ins are recorded inside or outside this radius. Readings that cannot confirm a student is inside are flagged for your review.</p>
                   <div className="school-geofence-inputs">
                     <label>
                       Latitude
-                      <input type="number" step="any" name="location_lat" value={lat} onChange={(e) => setLat(e.target.value)} placeholder="e.g. 6.524379" required={useGeofence} />
+                      <input type="number" step="any" name="location_lat" value={lat} onChange={(e) => { setLat(e.target.value); setPinAccuracy(null); }} placeholder="e.g. 6.524379" required={useGeofence} />
                     </label>
                     <label>
                       Longitude
-                      <input type="number" step="any" name="location_lng" value={lng} onChange={(e) => setLng(e.target.value)} placeholder="e.g. 3.379206" required={useGeofence} />
+                      <input type="number" step="any" name="location_lng" value={lng} onChange={(e) => { setLng(e.target.value); setPinAccuracy(null); }} placeholder="e.g. 3.379206" required={useGeofence} />
                     </label>
                   </div>
                   <button type="button" className="button-secondary school-location-btn" onClick={handleCaptureCurrentLocation} disabled={detectingLocation}>
                     <MapPin size={16} aria-hidden="true" />
                     {detectingLocation ? "Detecting location…" : "Use current device location"}
                   </button>
+                  {pinAccuracy != null && lat && lng ? (
+                    <p className="text-sm text-muted">
+                      Pin captured from this device with GPS accuracy of ±{pinAccuracy} m.
+                      {pinAccuracy > 50
+                        ? " That is a weak reading, so the pin may be off by about that much. For a reliable pin, capture it outdoors with a clear view of the sky."
+                        : ""}
+                    </p>
+                  ) : null}
                   <label>
                     Permitted radius (meters)
                     <input type="number" name="geofence_radius_meters" min="10" max="5000" value={geofenceRadius} onChange={(e) => setGeofenceRadius(e.target.value)} required={useGeofence} />

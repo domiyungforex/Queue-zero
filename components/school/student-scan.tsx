@@ -30,6 +30,7 @@ import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { captureAnalytics } from "@/lib/analytics/client";
 import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
 import { assessAttendanceLocation, geolocationFailureMessage } from "@/lib/school/location";
+import { captureBestLocationFix, type CapturedLocationFix } from "@/lib/school/best-fix";
 import styles from "./attendance-scan.module.css";
 
 export type PublicClass = {
@@ -49,13 +50,14 @@ export type PublicClass = {
 };
 
 type LocationState = {
-  status: "idle" | "requesting" | "verified" | "error";
+  status: "idle" | "requesting" | "verified" | "captured" | "error";
   latitude?: number;
   longitude?: number;
   accuracy?: number;
   capturedAt?: string;
   distanceMeters?: number;
   message?: string;
+  verdict?: string;
 };
 
 function safeFormatTime(val?: string | null): string {
@@ -122,7 +124,9 @@ export function StudentScan({
   const [sessionRejected, setSessionRejected] = useState(false);
   const [result, setResult] = useState<ScanResult | null>(null);
 
-  // Request location when required (with automatic low-accuracy fallback indoors on timeout/unavailable)
+  // Request location when required. Sampling watches briefly and keeps the
+  // sharpest fix instead of judging the first drifting one, with a low-accuracy
+  // network fallback indoors on timeout/unavailable.
   const requestLocation = useCallback(() => {
     if (typeof window !== "undefined" && !window.isSecureContext) {
       setLocationState({
@@ -140,35 +144,42 @@ export function StudentScan({
     }
     setLocationState({ status: "requesting" });
 
-    const handleSuccess = (pos: GeolocationPosition) => {
+    const applyFix = (fix: CapturedLocationFix) => {
       const assessment = assessAttendanceLocation({
         sessionLatitude: classInfo.location_lat,
         sessionLongitude: classInfo.location_lng,
         radiusMeters: classInfo.geofence_radius_meters,
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-        accuracyMeters: pos.coords.accuracy,
+        latitude: fix.latitude,
+        longitude: fix.longitude,
+        accuracyMeters: fix.accuracy,
       });
-      const capturedAt = new Date(pos.timestamp || Date.now()).toISOString();
       setLocationState({
-        status: assessment.verified ? "verified" : "error",
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-        accuracy: Math.round(pos.coords.accuracy),
-        capturedAt,
+        status: assessment.verified ? "verified" : "captured",
+        latitude: fix.latitude,
+        longitude: fix.longitude,
+        accuracy: Math.round(fix.accuracy),
+        capturedAt: fix.capturedAt,
         distanceMeters: assessment.distanceMeters ?? undefined,
         message: assessment.message,
+        verdict: assessment.status,
       });
     };
 
-    navigator.geolocation.getCurrentPosition(
-      handleSuccess,
-      (err) => {
+    captureBestLocationFix()
+      .then(applyFix)
+      .catch((err: unknown) => {
+        const code = (err as GeolocationPositionError | null)?.code;
         // On iOS Safari / Android indoors, high-accuracy GPS can time out (3) or be unavailable (2).
         // Fall back once to network/Wi-Fi-assisted positioning before failing.
-        if (err.code === 2 || err.code === 3) {
+        if (code === 2 || code === 3) {
           navigator.geolocation.getCurrentPosition(
-            handleSuccess,
+            (pos) =>
+              applyFix({
+                latitude: pos.coords.latitude,
+                longitude: pos.coords.longitude,
+                accuracy: pos.coords.accuracy,
+                capturedAt: new Date(pos.timestamp || Date.now()).toISOString(),
+              }),
             (fallbackErr) => {
               setLocationState({ status: "error", message: geolocationFailureMessage(fallbackErr.code) });
             },
@@ -176,10 +187,11 @@ export function StudentScan({
           );
           return;
         }
-        setLocationState({ status: "error", message: geolocationFailureMessage(err.code) });
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-    );
+        setLocationState({
+          status: "error",
+          message: err instanceof Error ? err.message : geolocationFailureMessage(code),
+        });
+      });
   }, [classInfo.location_lat, classInfo.location_lng, classInfo.geofence_radius_meters]);
 
   // Auto trigger location if required and idle — deferred to avoid setState-in-effect
@@ -271,8 +283,8 @@ export function StudentScan({
       return;
     }
 
-    if (isLocationRequired && locationState.status !== "verified") {
-      setLookupError("Location verification is required to continue. Please verify location.");
+    if (isLocationRequired && locationState.status === "requesting") {
+      setLookupError("Give the location reading a few seconds to finish, then continue.");
       return;
     }
 
@@ -319,8 +331,8 @@ export function StudentScan({
       setLookupError("Please capture and confirm your attendance photograph before submitting.");
       return;
     }
-    if (isLocationRequired && locationState.status !== "verified") {
-      setLookupError("Location verification is required before submitting attendance.");
+    if (isLocationRequired && locationState.status === "requesting") {
+      setLookupError("Your location reading is still finishing. Wait a moment, then submit again.");
       return;
     }
 
@@ -372,16 +384,17 @@ export function StudentScan({
       }
       const photoToSubmit = uploaded.path;
 
+      const hasFix = locationState.status === "verified" || locationState.status === "captured";
       const response = await recordAttendance({
         token,
         requestId: requestId.current,
         fullName: effectiveName,
         matricNumber: effectiveMatric,
         photo: photoToSubmit,
-        latitude: locationState.status === "verified" ? locationState.latitude ?? null : null,
-        longitude: locationState.status === "verified" ? locationState.longitude ?? null : null,
-        accuracy: locationState.status === "verified" ? locationState.accuracy ?? null : null,
-        capturedAt: locationState.status === "verified" ? locationState.capturedAt ?? null : null,
+        latitude: hasFix ? locationState.latitude ?? null : null,
+        longitude: hasFix ? locationState.longitude ?? null : null,
+        accuracy: hasFix ? locationState.accuracy ?? null : null,
+        capturedAt: hasFix ? locationState.capturedAt ?? null : null,
       });
 
       setResult(response);
@@ -405,6 +418,8 @@ export function StudentScan({
             photo_url: capturedPhoto || (response.photo_url?.startsWith("data:") || response.photo_url?.startsWith("http") ? response.photo_url : null),
             verification_mode: classInfo.verification_mode,
             identity_status: response.identity_status,
+            location_status: response.location_status || null,
+            needs_review: Boolean(response.needs_review),
           };
           sessionStorage.setItem("turnmark_attendance_success", JSON.stringify(successData));
 
@@ -417,6 +432,7 @@ export function StudentScan({
           if (successData.status) query.set("status", successData.status);
           if (successData.recorded_at) query.set("time", successData.recorded_at);
           if (successData.verification_mode) query.set("mode", successData.verification_mode);
+          if (successData.location_status) query.set("loc", successData.location_status);
 
           router.push(`/attend/success?${query.toString()}`);
           return;
@@ -498,6 +514,12 @@ export function StudentScan({
             <ShieldCheck size={16} aria-hidden="true" />
             No account was created. Your check-in is recorded without a TuRnMaRk login.
           </p>
+          {result.needs_review || result.location_status === "OUTSIDE_RADIUS" || result.location_status === "INACCURATE" ? (
+            <p>
+              Your GPS reading could not confirm you were inside the class zone, so this check-in was
+              flagged for your lecturer to review. If you were in class, your lecturer can clear it.
+            </p>
+          ) : null}
           {firstRegistration ? <p>This is a first registration. Your lecturer can review it before treating it as a confirmed roster identity.</p> : null}
 
           <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
@@ -726,7 +748,7 @@ export function StudentScan({
                   <MapPin size={18} className={styles.locationIcon} />
                   <div>
                     <strong>Class location</strong>
-                    <p>This session checks that your GPS reading is inside the lecturer’s attendance zone. Location is requested once, only for this check-in, and is not tracked in the background.</p>
+                    <p>This session checks that your GPS reading is inside the lecturer’s attendance zone. Location is requested once, only for this check-in, and is not tracked in the background. If the reading cannot confirm you are inside, your attendance is still recorded and flagged for your lecturer to review.</p>
                   </div>
                 </div>
 
@@ -747,12 +769,31 @@ export function StudentScan({
                   </div>
                 )}
 
+                {locationState.status === "captured" && (
+                  <div className={styles.locationErrorBox}>
+                    <ShieldAlert size={18} />
+                    <div>
+                      <strong>Location could not be confirmed</strong>
+                      <p>{locationState.message}</p>
+                      <p>You can still continue. Your attendance will be recorded and flagged for your lecturer to review.</p>
+                      <button
+                        type="button"
+                        className={styles.retryLocationButton}
+                        onClick={requestLocation}
+                      >
+                        <RefreshCw size={14} /> Retry Location
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {locationState.status === "error" && (
                   <div className={styles.locationErrorBox}>
                     <ShieldAlert size={18} />
                     <div>
-                      <strong>Location check failed</strong>
+                      <strong>Location could not be read</strong>
                       <p>{locationState.message}</p>
+                      <p>You can still continue. Your attendance will be recorded without a confirmed location, and your lecturer can see that on the record.</p>
                       <button
                         type="button"
                         className={styles.retryLocationButton}
@@ -773,7 +814,7 @@ export function StudentScan({
             <button
               type="button"
               className={styles.primaryButton}
-              disabled={!classInfo.open || !verifiedStudent || (isLocationRequired && locationState.status !== "verified")}
+              disabled={!classInfo.open || !verifiedStudent}
               onClick={handleProceedToSelfie}
             >
               Continue to Selfie <ArrowRight size={18} aria-hidden="true" />
@@ -913,6 +954,12 @@ export function StudentScan({
                     <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: "#15945f", marginTop: "4px" }}>
                       <CheckCircle2 size={14} />
                       <span>GPS location confirmed within class zone</span>
+                    </div>
+                  )}
+                  {isLocationRequired && locationState.status === "captured" && (
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: "#b45309", marginTop: "4px" }}>
+                      <ShieldAlert size={14} />
+                      <span>GPS reading could not confirm the class zone. This check-in will be recorded and flagged for lecturer review.</span>
                     </div>
                   )}
                 </div>

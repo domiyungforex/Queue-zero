@@ -58,23 +58,38 @@ export function assessAttendanceLocation(input: {
   }
   const radius = Math.min(5000, Math.max(10, input.radiusMeters ?? 100));
   const distance = Math.round(haversineMeters(input.latitude, input.longitude, input.sessionLatitude, input.sessionLongitude));
-  if (input.accuracyMeters != null && input.accuracyMeters > Math.max(radius, 300)) {
+  const accuracy = input.accuracyMeters ?? null;
+  if (accuracy != null && accuracy > Math.max(radius, 300)) {
     return {
       status: "INACCURATE",
       verified: false,
       distanceMeters: distance,
-      message: `GPS accuracy is too low (±${Math.round(input.accuracyMeters)} m) to confirm the attendance zone. Move outdoors and try again.`,
+      message: `GPS accuracy is too low (±${Math.round(accuracy)} m) to confirm the attendance zone. Move outdoors and try again.`,
     };
   }
-  if (distance <= radius) {
-    const accuracy = input.accuracyMeters == null ? "" : `, ±${Math.round(input.accuracyMeters)} m`;
-    return { status: "WITHIN_RADIUS", verified: true, distanceMeters: distance, message: `Inside the attendance zone (${distance} m from the class location${accuracy}). This is a GPS reading, not proof of presence by itself.` };
+  // Credit the fix's own accuracy: the student's true position may be as close
+  // as distance - accuracy, so a drifting fix taken at the class location still
+  // counts as inside instead of failing on the raw point alone.
+  const nearestPossible = distance - (accuracy ?? 0);
+  if (nearestPossible <= radius) {
+    const accuracyText = accuracy == null ? "" : `, ±${Math.round(accuracy)} m`;
+    return { status: "WITHIN_RADIUS", verified: true, distanceMeters: distance, message: `Inside the attendance zone (${distance} m from the class location${accuracyText}). This is a GPS reading, not proof of presence by itself.` };
+  }
+  if (accuracy != null && accuracy > radius) {
+    // The accuracy circle cannot reach the zone, but a reading this imprecise
+    // cannot place the student outside the zone either.
+    return {
+      status: "INACCURATE",
+      verified: false,
+      distanceMeters: distance,
+      message: `GPS accuracy is too low (±${Math.round(accuracy)} m) to confirm the attendance zone.`,
+    };
   }
   return {
     status: "OUTSIDE_RADIUS",
     verified: false,
     distanceMeters: distance,
-    message: `Outside the attendance zone (${distance} m away; allowed within ${radius} m). Move into the class area and try again.`,
+    message: `Outside the attendance zone (${distance} m away; allowed within ${radius} m).`,
   };
 }
 

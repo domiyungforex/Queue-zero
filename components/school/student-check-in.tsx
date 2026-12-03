@@ -6,6 +6,7 @@
 import { useMemo, useState } from "react";
 import { identifyStudent, recordIdentifiedAttendance } from "@/lib/school-student/registration";
 import { assessAttendanceLocation, geolocationFailureMessage } from "@/lib/school/location";
+import { captureBestLocationFix } from "@/lib/school/best-fix";
 import { FaceCapture } from "./face-capture";
 import { FeedbackNotice } from "./feedback-notice";
 
@@ -41,26 +42,18 @@ function deviceId() {
   return created;
 }
 
-function readGps() {
-  return new Promise<GpsFix>((resolve, reject) => {
-    if (!window.isSecureContext) {
-      reject(new Error("Location can only be read on a secure connection. Open this page over HTTPS and try again."));
-      return;
-    }
-    if (!navigator.geolocation) {
-      reject(new Error("This browser does not support GPS location. Try Chrome or Safari."));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-        accuracy: pos.coords.accuracy,
-        capturedAt: new Date(pos.timestamp || Date.now()).toISOString(),
-      }),
-      (error) => reject(new Error(geolocationFailureMessage(error.code))),
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
-    );
+function readGps(): Promise<GpsFix> {
+  if (!window.isSecureContext) {
+    return Promise.reject(new Error("Location can only be read on a secure connection. Open this page over HTTPS and try again."));
+  }
+  if (!navigator.geolocation) {
+    return Promise.reject(new Error("This browser does not support GPS location. Try Chrome or Safari."));
+  }
+  // Sample briefly and keep the sharpest fix instead of the first drifting one.
+  return captureBestLocationFix().catch((error: unknown) => {
+    const code = (error as GeolocationPositionError | null)?.code;
+    if (typeof code === "number") throw new Error(geolocationFailureMessage(code));
+    throw error instanceof Error ? error : new Error("Location could not be read.");
   });
 }
 
@@ -135,11 +128,6 @@ export function StudentCheckIn({ organizationId, institution }: { organizationId
       setMessage(profile && profile.sessions.length > 1 ? "More than one class is open. Choose the session that matches where you are." : "There is no eligible session to confirm.");
       return;
     }
-    if (selected.locationRequired && (!gps || !assessment?.verified)) {
-      setOk(false);
-      setMessage(assessment?.message ?? "Allow location access so this session can record where you checked in.");
-      return;
-    }
     setPending(true);
     const result = await recordIdentifiedAttendance({
       ticket: profile.ticket,
@@ -154,7 +142,19 @@ export function StudentCheckIn({ organizationId, institution }: { organizationId
     });
     setPending(false);
     setOk(result.ok);
-    setMessage(result.ok ? `${result.message} ${result.courseCode} · ${result.status}.` : result.message);
+    if (!result.ok) {
+      setMessage(result.message);
+      return;
+    }
+    const flagged =
+      result.locationStatus === "OUTSIDE_RADIUS" ||
+      result.locationStatus === "INACCURATE" ||
+      (selected.locationRequired && !gps);
+    setMessage(
+      flagged
+        ? `${result.message} ${result.courseCode} · ${result.status}. Your location could not be confirmed inside the class zone, so this check-in was flagged for your lecturer to review.`
+        : `${result.message} ${result.courseCode} · ${result.status}.`,
+    );
   }
 
   return (
@@ -189,7 +189,7 @@ export function StudentCheckIn({ organizationId, institution }: { organizationId
           {profile.sessions.length === 1 ? <p>Session selected automatically: {profile.sessions[0].code} · {profile.sessions[0].sessionTitle || profile.sessions[0].title}.</p> : null}
           {selected?.locationRequired ? (
             <div>
-              <p>The lecturer set an attendance zone of {selected.radiusMeters ?? 100} metres. Your coordinates are saved with this check-in only.</p>
+              <p>The lecturer set an attendance zone of {selected.radiusMeters ?? 100} metres. Your coordinates are saved with this check-in only. If your reading falls outside the zone, your attendance is still recorded and flagged for your lecturer to review.</p>
               <button type="button" className="button-secondary" disabled={locating || pending} onClick={captureLocation}>{locating ? "Reading GPS…" : gps ? "Read location again" : "Use my location"}</button>
               {assessment ? <FeedbackNotice ok={assessment.verified} message={assessment.message} /> : null}
             </div>

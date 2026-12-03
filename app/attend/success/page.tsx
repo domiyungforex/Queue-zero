@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock3,
   GraduationCap,
+  ShieldAlert,
   ShieldCheck,
   UserCheck,
 } from "lucide-react";
@@ -26,6 +27,8 @@ type SuccessData = {
   photo_url?: string | null;
   verification_mode?: string;
   identity_status?: string;
+  location_status?: string | null;
+  needs_review?: boolean;
 };
 
 function safeFormatDateTime(val?: string | null): string {
@@ -54,6 +57,7 @@ function SuccessContent() {
       status: searchParams.get("status") || "PRESENT",
       recorded_at: searchParams.get("time") || new Date().toISOString(),
       verification_mode: searchParams.get("mode") || "STANDARD",
+      location_status: searchParams.get("loc") || null,
     };
     if (typeof window !== "undefined") {
       try {
@@ -170,6 +174,14 @@ function SuccessContent() {
           <ShieldCheck size={16} aria-hidden="true" />
           No account required. Your check-in is saved directly to your lecturer’s session records.
         </p>
+
+        {data.needs_review || data.location_status === "OUTSIDE_RADIUS" || data.location_status === "INACCURATE" ? (
+          <p className={styles.accountNotice}>
+            <ShieldAlert size={16} aria-hidden="true" />
+            Your GPS reading could not confirm you were inside the class zone, so this check-in was
+            flagged for your lecturer to review. If you were in class, your lecturer can clear it.
+          </p>
+        ) : null}
 
         <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", marginTop: 8 }}>
           <Link className={styles.optionalAccountLink} href="/sign-up">
