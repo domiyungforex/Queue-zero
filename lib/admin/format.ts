@@ -18,6 +18,16 @@ export function formatAdminNumber(value: number | null | undefined): string {
   return value.toLocaleString("en-GB");
 }
 
+/**
+ * Percentage of part out of whole, rounded to a whole number. Renders a dash
+ * when either side is missing or the whole is zero, so a rate is never
+ * invented from an empty denominator.
+ */
+export function formatAdminPercent(part: number | null | undefined, whole: number | null | undefined): string {
+  if (part === null || part === undefined || whole === null || whole === undefined || whole <= 0) return "—";
+  return `${Math.round((part / whole) * 100)}%`;
+}
+
 /** Format a date-only value (yyyy-mm-dd or a timestamp) as "Mon 2 Dec 2026". */
 export function formatAdminDay(value: string | null | undefined): string {
   if (!value) return "—";

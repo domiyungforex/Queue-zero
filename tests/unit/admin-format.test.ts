@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   formatAdminDay,
+  formatAdminPercent,
   formatMoneyMinor,
   pageHref,
   parsePageParam,
@@ -86,5 +87,21 @@ describe("pageHref", () => {
     expect(pageHref("/admin/tickets", { q: "", status: "waiting" }, 2)).toBe(
       "/admin/tickets?status=waiting&page=2",
     );
+  });
+});
+
+describe("formatAdminPercent", () => {
+  it("renders a rounded whole percentage", () => {
+    expect(formatAdminPercent(3, 4)).toBe("75%");
+    expect(formatAdminPercent(1, 3)).toBe("33%");
+    expect(formatAdminPercent(0, 5)).toBe("0%");
+    expect(formatAdminPercent(5, 5)).toBe("100%");
+  });
+
+  it("renders a dash when the denominator is empty or a side is missing", () => {
+    expect(formatAdminPercent(0, 0)).toBe("—");
+    expect(formatAdminPercent(null, 4)).toBe("—");
+    expect(formatAdminPercent(3, null)).toBe("—");
+    expect(formatAdminPercent(undefined, undefined)).toBe("—");
   });
 });

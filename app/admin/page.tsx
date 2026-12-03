@@ -1,6 +1,12 @@
 import Link from "next/link";
-import { getOverviewV2 } from "@/lib/admin/queries";
-import { formatAdminDate, formatAdminDay, formatAdminNumber, formatMoneyMinor } from "@/lib/admin/format";
+import { getOverviewV2, getPrimaryMetrics } from "@/lib/admin/queries";
+import {
+  formatAdminDate,
+  formatAdminDay,
+  formatAdminNumber,
+  formatAdminPercent,
+  formatMoneyMinor,
+} from "@/lib/admin/format";
 import { OrganisationsTable } from "./organisations-table";
 import { LoadError, PageHead, Panel, StatCards } from "./ui";
 import styles from "./admin.module.css";
@@ -8,7 +14,7 @@ import styles from "./admin.module.css";
 export const dynamic = "force-dynamic";
 
 export default async function AdminOverviewPage() {
-  const overview = await getOverviewV2();
+  const [overview, metrics] = await Promise.all([getOverviewV2(), getPrimaryMetrics()]);
   const counts = overview.counts;
   const stats = [
     { label: "Organisations", value: formatAdminNumber(counts.organisations) },
@@ -35,6 +41,50 @@ export default async function AdminOverviewPage() {
       ) : null}
 
       <StatCards items={stats} label="Platform totals" />
+
+      <Panel
+        title="Primary metrics"
+        sub="The three governed metrics from the 30 day measurement plan, computed the same way every day. Raw counts first, percentages second."
+        label="Primary metrics"
+      >
+        <div className={styles.cards}>
+          <div className={styles.card}>
+            <p className={styles.cardLabel}>Onboarding conversion, last 30 days</p>
+            <p className={styles.cardValue}>
+              {metrics.onboarding
+                ? `${formatAdminNumber(metrics.onboarding.activated)} of ${formatAdminNumber(metrics.onboarding.created)}`
+                : "—"}
+            </p>
+            <p className={styles.feedDetail}>
+              {metrics.onboarding
+                ? `Organisations created in the last 30 days that have a queue or have opened an attendance session (${formatAdminPercent(metrics.onboarding.activated, metrics.onboarding.created)} activated).`
+                : "This metric could not be loaded right now."}
+            </p>
+          </div>
+          <div className={styles.card}>
+            <p className={styles.cardLabel}>Verified attendance usage, last 30 days</p>
+            <p className={styles.cardValue}>{metrics.attendance ? formatAdminNumber(metrics.attendance.sessions) : "—"}</p>
+            <p className={styles.feedDetail}>
+              {metrics.attendance
+                ? `Attendance sessions with at least one verified check-in, ${formatAdminNumber(metrics.attendance.verifiedCheckIns)} verified check-ins in total. A verified check-in is a check-in whose location was verified inside the session zone. Counts are check-in events, not individual students.`
+                : "This metric could not be loaded right now."}
+            </p>
+          </div>
+          <div className={styles.card}>
+            <p className={styles.cardLabel}>Organisational retention, weekly</p>
+            <p className={styles.cardValue}>
+              {metrics.retention
+                ? `${formatAdminNumber(metrics.retention.returned)} of ${formatAdminNumber(metrics.retention.activeEarlier)}`
+                : "—"}
+            </p>
+            <p className={styles.feedDetail}>
+              {metrics.retention
+                ? `Organisations active in the 7 days before last that were active again in the last 7 days (${formatAdminPercent(metrics.retention.returned, metrics.retention.activeEarlier)} returned). Active means a ticket served or an attendance session opened.`
+                : "This metric could not be loaded right now."}
+            </p>
+          </div>
+        </div>
+      </Panel>
 
       <Panel title="Last 14 days" sub="Tickets served per day and new organisations per day." label="Last 14 days">
         {overview.days === null ? (
