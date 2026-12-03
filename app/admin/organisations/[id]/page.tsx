@@ -1,52 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getOrganisationDetail } from "@/lib/admin/data";
-import { formatAdminDate, formatCellValue } from "@/lib/admin/format";
-import { statusBadgeClass } from "../../organisations-table";
+import { getOrganisationDetailV2, type Row } from "@/lib/admin/queries";
+import { formatAdminDate, formatAdminNumber } from "@/lib/admin/format";
+import { AdminTable, PageHead, Panel, RecordFields, StatCards, StatusBadge } from "../../ui";
 import styles from "../../admin.module.css";
 
 export const dynamic = "force-dynamic";
 
-type Row = Record<string, unknown>;
-
-function text(row: Row, key: string): string {
+function str(row: Row, key: string): string | null {
   const value = row[key];
-  return typeof value === "string" && value.length > 0 ? value : "—";
+  return typeof value === "string" && value.length > 0 ? value : null;
 }
 
-function SectionTable({
-  rows,
-  columns,
-  emptyText,
-}: {
-  rows: Row[] | null;
-  columns: ReadonlyArray<{ key: string; label: string; render?: (row: Row) => string }>;
-  emptyText: string;
-}) {
-  if (rows === null) return <p className={styles.empty}>This section could not be loaded.</p>;
-  if (!rows.length) return <p className={styles.empty}>{emptyText}</p>;
-  return (
-    <div className={styles.tableWrap}>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column.key}>{column.label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr key={`${String(row.id ?? index)}`}>
-              {columns.map((column) => (
-                <td key={column.key}>{column.render ? column.render(row) : formatCellValue(row[column.key])}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+function dateCell(row: Row, key: string) {
+  return formatAdminDate(str(row, key));
 }
 
 export default async function AdminOrganisationDetailPage({
@@ -55,129 +22,169 @@ export default async function AdminOrganisationDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const detail = await getOrganisationDetail(id);
+  const detail = await getOrganisationDetailV2(id);
   if (!detail) notFound();
   const business = detail.business;
-  const recordEntries = Object.entries(business).filter(
-    ([, value]) => value === null || ["string", "number", "boolean"].includes(typeof value),
-  );
+  const name = str(business, "name") ?? "Organisation";
 
   return (
     <>
-      <p className={styles.eyebrow}>
-        <Link href="/admin/organisations">Organisations</Link>
-      </p>
-      <h1 className={styles.title}>{text(business, "name")}</h1>
-      <p className={styles.subtitle}>
-        {text(business, "industry")}
-        {business.institution_type ? ` · ${text(business, "institution_type")}` : ""} · Joined{" "}
-        {formatAdminDate(typeof business.created_at === "string" ? business.created_at : null)}
-      </p>
+      <PageHead
+        eyebrow={<Link href="/admin/organisations">Organisations</Link>}
+        title={name}
+        subtitle={[
+          str(business, "industry"),
+          str(business, "institution_type")?.replaceAll("_", " "),
+          str(business, "organization_mode"),
+          `Joined ${formatAdminDate(str(business, "created_at"))}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      />
 
-      <section className={styles.panel} aria-label="Organisation record">
-        <h2 className={styles.panelTitle}>Record</h2>
-        <p className={styles.panelSub}>The full organisation record as stored.</p>
-        <dl className={styles.defList}>
-          {recordEntries.map(([key, value]) => (
-            <div key={key}>
-              <dt>{key.replaceAll("_", " ")}</dt>
-              <dd>{formatCellValue(value)}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      <Panel title="Record" sub="The full organisation record as stored.">
+        <RecordFields record={business} />
+      </Panel>
 
-      <section className={styles.panel} aria-label="Subscription">
-        <h2 className={styles.panelTitle}>Subscription</h2>
+      <Panel title="Subscription" sub={detail.planName ? `Plan: ${detail.planName}` : undefined}>
         {detail.subscription === null ? (
-          <p className={styles.empty}>No subscription record. The organisation is on its stored tier.</p>
+          <p className={styles.empty}>
+            No subscription record. The organisation is on its stored tier ({str(business, "subscription_tier") ?? "FREE"}).
+          </p>
         ) : (
-          <dl className={styles.defList}>
-            <div>
-              <dt>Plan</dt>
-              <dd>{text(detail.subscription, "plan")}</dd>
-            </div>
-            <div>
-              <dt>Status</dt>
-              <dd>
-                <span className={statusBadgeClass(text(detail.subscription, "status"))}>
-                  {text(detail.subscription, "status").replace("_", " ")}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt>Provider</dt>
-              <dd>{text(detail.subscription, "provider")}</dd>
-            </div>
-            <div>
-              <dt>Current period ends</dt>
-              <dd>
-                {formatAdminDate(
-                  typeof detail.subscription.current_period_end === "string"
-                    ? detail.subscription.current_period_end
-                    : null,
-                )}
-              </dd>
-            </div>
-          </dl>
+          <RecordFields record={detail.subscription} />
         )}
-      </section>
+      </Panel>
 
-      <section className={styles.panel} aria-label="Members">
-        <h2 className={styles.panelTitle}>Members</h2>
-        <p className={styles.panelSub}>
-          {detail.members ? `${detail.members.length} member${detail.members.length === 1 ? "" : "s"}` : ""}
-        </p>
-        <SectionTable
+      <Panel
+        title="Members"
+        sub={detail.members ? `${detail.members.length} member${detail.members.length === 1 ? "" : "s"}` : undefined}
+      >
+        <AdminTable
           rows={detail.members}
           emptyText="No members yet."
           columns={[
-            { key: "clerk_user_id", label: "User" },
-            { key: "role", label: "Role" },
-            { key: "created_at", label: "Joined", render: (row) => formatAdminDate(typeof row.created_at === "string" ? row.created_at : null) },
+            {
+              key: "personName",
+              label: "Member",
+              render: (row) => row.personName ?? str(row, "clerk_user_id") ?? "Member",
+            },
+            { key: "personEmail", label: "Email", render: (row) => row.personEmail ?? "—" },
+            { key: "role", label: "Role", render: (row) => <StatusBadge value={str(row, "role")} /> },
+            { key: "created_at", label: "Joined", render: (row) => dateCell(row, "created_at") },
           ]}
         />
-      </section>
+      </Panel>
 
-      <section className={styles.panel} aria-label="Units">
-        <h2 className={styles.panelTitle}>Units</h2>
-        <SectionTable
+      <Panel title="Units">
+        <AdminTable
           rows={detail.units}
           emptyText="No units yet."
           columns={[
             { key: "name", label: "Unit" },
-            { key: "type", label: "Type" },
-            { key: "status", label: "Status" },
+            { key: "type", label: "Type", render: (row) => (str(row, "type") ?? "—").replaceAll("_", " ") },
+            { key: "status", label: "Status", render: (row) => <StatusBadge value={str(row, "status")} /> },
           ]}
         />
-      </section>
+      </Panel>
 
-      <section className={styles.panel} aria-label="Queues">
-        <h2 className={styles.panelTitle}>Queues</h2>
-        <SectionTable
+      <Panel title="Queues" sub="Ticket counts are for today.">
+        <AdminTable
           rows={detail.queues}
           emptyText="No queues yet."
           columns={[
-            { key: "name", label: "Queue" },
-            { key: "status", label: "Status" },
-            { key: "created_at", label: "Created", render: (row) => formatAdminDate(typeof row.created_at === "string" ? row.created_at : null) },
+            {
+              key: "name",
+              label: "Queue",
+              render: (row) => <Link href="/admin/queues">{str(row, "name") ?? "Queue"}</Link>,
+            },
+            { key: "status", label: "Status", render: (row) => <StatusBadge value={str(row, "status")} /> },
+            { key: "ticketsToday", label: "Tickets today", render: (row) => formatAdminNumber(row.ticketsToday) },
+            { key: "waitingToday", label: "Waiting now", render: (row) => formatAdminNumber(row.waitingToday) },
+            { key: "created_at", label: "Created", render: (row) => dateCell(row, "created_at") },
           ]}
         />
-      </section>
+      </Panel>
 
-      <section className={styles.panel} aria-label="Recent tickets">
-        <h2 className={styles.panelTitle}>Recent tickets</h2>
-        <SectionTable
+      <StatCards
+        label="Organisation bookings and classes"
+        items={[
+          { label: "Bookings (all time)", value: formatAdminNumber(detail.bookings.total) },
+          { label: "Class sessions", value: formatAdminNumber(detail.classes.sessions) },
+          { label: "Attendance records", value: formatAdminNumber(detail.classes.records) },
+          { label: "Unresolved flags", value: formatAdminNumber(detail.classes.unresolvedFlags) },
+        ]}
+      />
+
+      <Panel title="Bookings by status">
+        {detail.bookings.total === null ? (
+          <p className={styles.empty}>Bookings could not be loaded.</p>
+        ) : detail.bookings.byStatus.length === 0 ? (
+          <p className={styles.empty}>No bookings yet.</p>
+        ) : (
+          <div className={styles.chips}>
+            {detail.bookings.byStatus.map((entry) => (
+              <span key={entry.status} className={styles.chip}>
+                {entry.status.replaceAll("_", " ")} · {entry.count}
+              </span>
+            ))}
+          </div>
+        )}
+        <AdminTable
+          rows={detail.bookings.recent}
+          emptyText="No recent bookings."
+          errorText="Recent bookings could not be loaded."
+          columns={[
+            { key: "customer_name", label: "Customer" },
+            { key: "booking_reference", label: "Reference" },
+            {
+              key: "when",
+              label: "When",
+              render: (row) => `${str(row, "booking_date") ?? ""} ${str(row, "start_time") ?? ""}`.trim() || "—",
+            },
+            { key: "status", label: "Status", render: (row) => <StatusBadge value={str(row, "status")} /> },
+          ]}
+        />
+      </Panel>
+
+      <Panel title="Recent tickets">
+        <AdminTable
           rows={detail.recentTickets}
           emptyText="No tickets yet."
           columns={[
-            { key: "display_number", label: "Ticket" },
-            { key: "status", label: "Status" },
+            {
+              key: "display_number",
+              label: "Ticket",
+              render: (row) => <Link href={`/admin/tickets/${str(row, "id") ?? ""}`}>{str(row, "display_number") ?? "Ticket"}</Link>,
+            },
+            { key: "status", label: "Status", render: (row) => <StatusBadge value={str(row, "status")} /> },
             { key: "customer_name", label: "Customer" },
-            { key: "joined_at", label: "Joined", render: (row) => formatAdminDate(typeof row.joined_at === "string" ? row.joined_at : null) },
+            { key: "joined_at", label: "Joined", render: (row) => dateCell(row, "joined_at") },
           ]}
         />
-      </section>
+      </Panel>
+
+      <Panel title="Recent activity" sub="Events recorded for this organisation.">
+        {detail.activity === null ? (
+          <p className={styles.empty}>Activity could not be loaded right now.</p>
+        ) : detail.activity.length === 0 ? (
+          <p className={styles.empty}>No activity recorded for this organisation yet.</p>
+        ) : (
+          <ul className={styles.feed}>
+            {detail.activity.map((item) => (
+              <li key={item.key} className={styles.feedItem}>
+                <span className={styles.feedDot} aria-hidden="true" />
+                <div>
+                  <p className={styles.feedLabel}>{item.label}</p>
+                  <p className={styles.feedDetail}>
+                    {[item.detail, formatAdminDate(item.at)].filter((part) => part && part !== "—").join(" · ")}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
     </>
   );
 }

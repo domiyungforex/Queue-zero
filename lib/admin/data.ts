@@ -18,15 +18,15 @@ export function createAdminDb(): SupabaseClient {
 
 type Row = Record<string, unknown>;
 
-function asRow(value: unknown): Row {
+export function asRow(value: unknown): Row {
   return value !== null && typeof value === "object" ? (value as Row) : {};
 }
 
-function asString(value: unknown): string | null {
+export function asString(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
-async function exactCount(
+export async function exactCount(
   db: SupabaseClient,
   table: string,
   filter?: { column: string; value: string },
@@ -50,10 +50,11 @@ export type OrganisationSummary = {
   status: string | null;
   members: number | null;
   queues: number | null;
+  mode: string | null;
   createdAt: string | null;
 };
 
-async function enrichOrganisations(db: SupabaseClient, businesses: Row[]): Promise<OrganisationSummary[]> {
+export async function enrichOrganisations(db: SupabaseClient, businesses: Row[]): Promise<OrganisationSummary[]> {
   const ids = businesses.map((b) => asString(b.id)).filter((id): id is string => id !== null);
   const [memberRows, queueRows, subscriptionRows] = await Promise.all([
     ids.length
@@ -95,6 +96,7 @@ async function enrichOrganisations(db: SupabaseClient, businesses: Row[]): Promi
       status: asString(subscription?.status),
       members: memberCounts ? (memberCounts.get(id) ?? 0) : null,
       queues: queueCounts ? (queueCounts.get(id) ?? 0) : null,
+      mode: asString(business.organization_mode),
       createdAt: asString(business.created_at),
     };
   });
@@ -225,7 +227,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       exactCount(db, "subscriptions", { column: "status", value: "active" }),
       db
         .from("businesses")
-        .select("id, name, industry, institution_type, subscription_tier, created_at")
+        .select("id, name, industry, institution_type, subscription_tier, organization_mode, created_at")
         .order("created_at", { ascending: false })
         .limit(10),
       activityFeed(db).catch(() => null),
