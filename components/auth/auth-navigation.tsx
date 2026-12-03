@@ -47,6 +47,7 @@ function AuthNavigationContent({ showDashboard }: { showDashboard: boolean }) {
         </Show>
         <Show when="signed-in">
           {showDashboard && <Link href="/dashboard" prefetch={false} className={linkClass}>Dashboard</Link>}
+          <Link href="/dashboard/account" prefetch={false} className={linkClass}>My account</Link>
           <button
             onClick={handleSignOut}
             disabled={signingOut}

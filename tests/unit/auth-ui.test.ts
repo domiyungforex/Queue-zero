@@ -70,6 +70,17 @@ describe("authentication UI helpers", () => {
     );
   });
 
+  it("maps account update failures for the My account page", () => {
+    // A signed-in member adding an address owned by another account must
+    // not be told to sign in instead.
+    expect(authErrorMessage({ code: "form_identifier_exists" }, "account")).toBe(
+      "That email address is already used by another account.",
+    );
+    expect(authErrorMessage(new Error("network failed"), "account")).toBe(
+      "We couldn't update your account right now. Try again.",
+    );
+  });
+
   it("maps rate limits and unknown failures", () => {
     expect(authErrorMessage({ code: "too_many_requests" }, "sign-in")).toBe(
       "Too many attempts. Please wait a moment and try again.",
