@@ -401,6 +401,107 @@
   margin-left: 6px;
 }
 
+.select {
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid #ecd9cc;
+  font-size: 14.5px;
+  background: #fff;
+  color: var(--tm-near-black, #111318);
+  max-width: 100%;
+}
+
+.bars {
+  display: flex;
+  gap: 6px;
+  height: 150px;
+  margin-top: 10px;
+}
+
+.barCol {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.barTrack {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  border-bottom: 1px solid #f6e8df;
+}
+
+.barTickets {
+  width: 42%;
+  max-width: 15px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--tm-primary-gradient, linear-gradient(135deg, #ff6b2b 0%, #ff4765 100%));
+}
+
+.barOrgs {
+  width: 42%;
+  max-width: 15px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: #d9cec6;
+}
+
+.barValue {
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.barLabel {
+  font-size: 10.5px;
+  color: #8a837e;
+  white-space: nowrap;
+}
+
+.legend {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: #5d5854;
+  margin-top: 10px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.legendSwatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.legendTickets {
+  background: var(--tm-primary-gradient, linear-gradient(135deg, #ff6b2b 0%, #ff4765 100%));
+}
+
+.legendOrgs {
+  background: #d9cec6;
+}
+
+.timelineMeta {
+  font-size: 12.5px;
+  color: #5d5854;
+  margin: 1px 0 0;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 900px) {
   .shell {
     flex-direction: column;

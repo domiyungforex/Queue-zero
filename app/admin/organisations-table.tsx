@@ -1,14 +1,10 @@
 import Link from "next/link";
 import type { OrganisationSummary } from "@/lib/admin/data";
 import { formatAdminDate, formatAdminNumber } from "@/lib/admin/format";
+import { statusBadgeClass } from "./ui";
 import styles from "./admin.module.css";
 
-export function statusBadgeClass(status: string | null): string {
-  if (status === "active") return `${styles.badge} ${styles.statusActive}`;
-  if (status === "past_due" || status === "pending") return `${styles.badge} ${styles.statusWarn}`;
-  if (status) return `${styles.badge} ${styles.statusMuted}`;
-  return styles.badge;
-}
+export { statusBadgeClass };
 
 export function OrganisationsTable({ organisations }: { organisations: OrganisationSummary[] }) {
   if (!organisations.length) {

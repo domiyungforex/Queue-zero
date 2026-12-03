@@ -27,7 +27,7 @@ export default async function AdminDataExplorerPage() {
   return (
     <>
       <p className={styles.eyebrow}>Platform Admin</p>
-      <h1 className={styles.title}>Data Explorer</h1>
+      <h1 className={styles.title}>All Data</h1>
       <p className={styles.subtitle}>
         Every table in the Turnmark database, read-only. If it is stored, it is here.
       </p>

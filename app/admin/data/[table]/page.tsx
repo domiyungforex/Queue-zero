@@ -29,7 +29,7 @@ export default async function AdminTablePage({
   return (
     <>
       <p className={styles.eyebrow}>
-        <Link href="/admin/data">Data Explorer</Link>
+        <Link href="/admin/data">All Data</Link>
         {section ? ` · ${section.label}` : ""}
       </p>
       <h1 className={styles.title}>{table}</h1>
