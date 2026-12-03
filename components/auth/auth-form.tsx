@@ -93,6 +93,19 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A session that is already active, including the moment a sign-in or
+  // sign-up completes in this form and the session activates, goes
+  // straight to the resolved destination. There is no continue page to
+  // tap through: returnTo is the same validated return path the old
+  // button pointed at, so an explicit redirect_url (for example back to
+  // /admin) is honoured and the fallback stays /dashboard, or
+  // /onboarding for a new account.
+  useEffect(() => {
+    if (isSignedIn) {
+      window.location.replace(returnTo);
+    }
+  }, [isSignedIn, returnTo]);
+
   async function finalize(flow: typeof signIn | typeof signUp) {
     const finalized = await flow.finalize({
       navigate: ({ session, decorateUrl }) => {
@@ -429,15 +442,9 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
   }
 
   if (isSignedIn) {
-    return (
-      <div className={styles.card}>
-        <h1 className={styles.title}>You are signed in</h1>
-        <p className={styles.sub}>Continue to your workspace.</p>
-        <Link className={styles.primaryButton} href={returnTo}>
-          Continue to TuRnMaRk <ArrowRight size={18} aria-hidden="true" />
-        </Link>
-      </div>
-    );
+    // The effect above is already navigating to the destination; show
+    // the standard loading state for the moment that takes.
+    return <AuthFormLoading />;
   }
 
   const missing = signUp.missingFields ?? [];
