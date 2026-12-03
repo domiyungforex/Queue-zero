@@ -410,6 +410,151 @@ export async function getOverviewV2(): Promise<OverviewV2> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Primary metrics (governed definitions: the 30 day measurement plan adopted
+// 2026-12-03). Same definitions every day, computed the same way, raw counts
+// always beside any percentage. Each metric fails soft to null on its own so
+// one broken read never blanks the others.
+// ---------------------------------------------------------------------------
+
+export type PrimaryMetrics = {
+  /** Organisations created in the last 30 days, and how many of them are activated. */
+  onboarding: { created: number; activated: number } | null;
+  /** Attendance sessions in the last 30 days with a verified check-in, and total verified check-ins. */
+  attendance: { sessions: number; verifiedCheckIns: number } | null;
+  /** Organisations active in the 7 days before last that were active again in the last 7 days. */
+  retention: { activeEarlier: number; returned: number } | null;
+};
+
+const METRIC_PAGE_SIZE = 1000;
+
+type ColumnFilter = { column: string; gte?: string; lt?: string; eq?: string | boolean; in?: string[]; notNull?: boolean };
+
+/**
+ * Every value of one column across all pages of a filtered read, or null when
+ * any page fails. Used to collect ids for distinct counting in memory.
+ */
+async function fetchColumnValues(
+  db: SupabaseClient,
+  table: string,
+  column: string,
+  filters: ColumnFilter[],
+): Promise<string[] | null> {
+  const values: string[] = [];
+  for (let page = 0; page < 100; page++) {
+    let query = db.from(table).select(column);
+    for (const filter of filters) {
+      if (filter.gte !== undefined) query = query.gte(filter.column, filter.gte);
+      if (filter.lt !== undefined) query = query.lt(filter.column, filter.lt);
+      if (filter.eq !== undefined) query = query.eq(filter.column, filter.eq);
+      if (filter.in !== undefined) query = query.in(filter.column, filter.in);
+      if (filter.notNull) query = query.not(filter.column, "is", null);
+    }
+    const { data, error } = await query.range(page * METRIC_PAGE_SIZE, page * METRIC_PAGE_SIZE + METRIC_PAGE_SIZE - 1);
+    if (error) return null;
+    const rows = (data ?? []) as unknown as Row[];
+    for (const row of rows) {
+      const value = asString(row[column]);
+      if (value) values.push(value);
+    }
+    if (rows.length < METRIC_PAGE_SIZE) break;
+  }
+  return values;
+}
+
+async function onboardingMetric(db: SupabaseClient, sinceIso: string): Promise<PrimaryMetrics["onboarding"]> {
+  const ids = await fetchColumnValues(db, "businesses", "id", [{ column: "created_at", gte: sinceIso }]);
+  if (ids === null) return null;
+  if (!ids.length) return { created: 0, activated: 0 };
+  // Activated: the organisation has a queue (queues are created in the open
+  // status) or has opened an attendance session (class_sessions.opened_at set).
+  const [queueOwners, sessionOwners] = await Promise.all([
+    fetchColumnValues(db, "queues", "business_id", [{ column: "business_id", in: ids }]),
+    fetchColumnValues(db, "class_sessions", "organization_id", [
+      { column: "organization_id", in: ids },
+      { column: "opened_at", notNull: true },
+    ]),
+  ]);
+  if (queueOwners === null || sessionOwners === null) return null;
+  const created = new Set(ids);
+  const activated = new Set([...queueOwners, ...sessionOwners].filter((id) => created.has(id)));
+  return { created: created.size, activated: activated.size };
+}
+
+async function attendanceMetric(db: SupabaseClient, sinceIso: string): Promise<PrimaryMetrics["attendance"]> {
+  // A verified check-in is an attendance record with a check-in time whose
+  // location was verified inside the session zone (location_verified).
+  const verifiedFilter: ColumnFilter[] = [
+    { column: "check_in_at", gte: sinceIso },
+    { column: "location_verified", eq: true },
+  ];
+  const [sessionIds, countResult] = await Promise.all([
+    fetchColumnValues(db, "attendance_records", "class_session_id", verifiedFilter),
+    db
+      .from("attendance_records")
+      .select("*", { count: "exact", head: true })
+      .gte("check_in_at", sinceIso)
+      .eq("location_verified", true),
+  ]);
+  if (sessionIds === null || countResult.error) return null;
+  return { sessions: new Set(sessionIds).size, verifiedCheckIns: countResult.count ?? 0 };
+}
+
+/** Organisations with real activity in a window: a ticket served or an attendance session opened. */
+async function activeOrganisations(db: SupabaseClient, startIso: string, endIso: string): Promise<Set<string> | null> {
+  const [queueIds, sessionOwners] = await Promise.all([
+    fetchColumnValues(db, "tickets", "queue_id", [
+      { column: "status", eq: "completed" },
+      { column: "completed_at", gte: startIso },
+      { column: "completed_at", lt: endIso },
+    ]),
+    fetchColumnValues(db, "class_sessions", "organization_id", [
+      { column: "opened_at", gte: startIso },
+      { column: "opened_at", lt: endIso },
+    ]),
+  ]);
+  if (queueIds === null || sessionOwners === null) return null;
+  const active = new Set(sessionOwners);
+  const uniqueQueueIds = [...new Set(queueIds)];
+  if (uniqueQueueIds.length) {
+    const queueOwners = await fetchColumnValues(db, "queues", "business_id", [{ column: "id", in: uniqueQueueIds }]);
+    if (queueOwners === null) return null;
+    for (const id of queueOwners) active.add(id);
+  }
+  return active;
+}
+
+async function retentionMetric(db: SupabaseClient, nowMs: number): Promise<PrimaryMetrics["retention"]> {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const [earlier, recent] = await Promise.all([
+    activeOrganisations(db, iso(nowMs - 14 * dayMs), iso(nowMs - 7 * dayMs)),
+    activeOrganisations(db, iso(nowMs - 7 * dayMs), iso(nowMs)),
+  ]);
+  if (earlier === null || recent === null) return null;
+  let returned = 0;
+  for (const id of earlier) if (recent.has(id)) returned++;
+  return { activeEarlier: earlier.size, returned };
+}
+
+export async function getPrimaryMetrics(): Promise<PrimaryMetrics> {
+  const empty: PrimaryMetrics = { onboarding: null, attendance: null, retention: null };
+  const db = dbOrNull();
+  if (!db) return empty;
+  const nowMs = Date.now();
+  const sinceIso = new Date(nowMs - 30 * 24 * 60 * 60 * 1000).toISOString();
+  try {
+    const [onboarding, attendance, retention] = await Promise.all([
+      onboardingMetric(db, sinceIso),
+      attendanceMetric(db, sinceIso),
+      retentionMetric(db, nowMs),
+    ]);
+    return { onboarding, attendance, retention };
+  } catch {
+    return empty;
+  }
+}
+
 /** Organisation options for filter dropdowns (id + name, alphabetical). */
 export async function listOrganisationOptions(): Promise<Array<{ id: string; name: string }> | null> {
   const db = dbOrNull();
