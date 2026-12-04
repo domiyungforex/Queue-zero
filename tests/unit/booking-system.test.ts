@@ -6,7 +6,7 @@ import {
   bookTimeInputSchema,
   bookingAvailabilitySlotSchema,
 } from "@/lib/booking/types";
-import { getSelectableDates } from "@/lib/booking/availability";
+import { getSelectableDates, getSlotDisplayState } from "@/lib/booking/availability";
 
 describe("Booking Types & Schemas", () => {
   it("validates valid booking settings with defaults", () => {
@@ -101,5 +101,55 @@ describe("Booking Types & Schemas", () => {
     dates.forEach((d) => {
       expect(d.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
+  });
+
+  it("labels an available window as available", () => {
+    const slot = {
+      start_time: "10:00",
+      end_time: "10:30",
+      total_capacity: 8,
+      booked_count: 3,
+      available_capacity: 5,
+      is_available: true,
+    };
+    expect(getSlotDisplayState(slot)).toBe("available");
+  });
+
+  it("labels a window with no capacity left as full", () => {
+    const slot = {
+      start_time: "10:00",
+      end_time: "10:30",
+      total_capacity: 8,
+      booked_count: 8,
+      available_capacity: 0,
+      is_available: false,
+    };
+    expect(getSlotDisplayState(slot)).toBe("full");
+  });
+
+  it("labels a passed window with places left as past, never full", () => {
+    // The RPC marks a window whose start time has gone unavailable while
+    // its capacity is untouched. That window is past, not full.
+    const slot = {
+      start_time: "08:00",
+      end_time: "08:30",
+      total_capacity: 8,
+      booked_count: 0,
+      available_capacity: 8,
+      is_available: false,
+    };
+    expect(getSlotDisplayState(slot)).toBe("past");
+  });
+
+  it("labels a partly booked passed window as past, never full", () => {
+    const slot = {
+      start_time: "09:00",
+      end_time: "09:30",
+      total_capacity: 8,
+      booked_count: 2,
+      available_capacity: 6,
+      is_available: false,
+    };
+    expect(getSlotDisplayState(slot)).toBe("past");
   });
 });

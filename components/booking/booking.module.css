@@ -249,6 +249,10 @@
   color: #dc2626;
 }
 
+.slotCapPast {
+  color: #73788a;
+}
+
 /* Form Fields */
 .formGroup {
   display: flex;
