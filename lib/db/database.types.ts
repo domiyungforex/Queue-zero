@@ -1821,6 +1821,7 @@ export type Database = {
                     "id": string;
                     "p256dh": string;
                     "ticket_id": string | null;
+                    "user_agent": string | null;
                 };
                 Insert: {
                     "auth": string;
@@ -1830,6 +1831,7 @@ export type Database = {
                     "id"?: string;
                     "p256dh": string;
                     "ticket_id"?: string | null;
+                    "user_agent"?: string | null;
                 };
                 Update: {
                     "auth"?: string;
@@ -1839,6 +1841,7 @@ export type Database = {
                     "id"?: string;
                     "p256dh"?: string;
                     "ticket_id"?: string | null;
+                    "user_agent"?: string | null;
                 };
                 Relationships: [
                     {
@@ -3426,6 +3429,7 @@ export type Database = {
                     "p_endpoint": string;
                     "p_p256dh": string;
                     "p_token": string;
+                    "p_user_agent"?: string;
                 };
                 Returns: undefined;
             };
@@ -3651,6 +3655,13 @@ export type Database = {
                     "p_plan_code": string;
                     "p_status": Database["public"]['Enums']["subscription_status"];
                     "p_subscription_code": string;
+                };
+                Returns: undefined;
+            };
+            "unregister_ticket_push": {
+                Args: {
+                    "p_endpoint": string;
+                    "p_token": string;
                 };
                 Returns: undefined;
             };
