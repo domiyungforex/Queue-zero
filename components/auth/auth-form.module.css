@@ -217,6 +217,17 @@
   margin-top: 10px;
 }
 
+.codeDestination {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #5b6472;
+}
+
+.codeDestination strong {
+  color: var(--tm-near-black, #111318);
+}
+
 .codeInput {
   width: 100%;
   height: 60px;
