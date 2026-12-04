@@ -217,9 +217,10 @@
   margin-top: 10px;
 }
 
-/* Glassy OTP: on the email code steps the card becomes a frosted glass
-   panel over soft brand tinted blobs, matching the reference design in
-   the Turnmark palette. Other steps keep the plain card. */
+/* Glassy OTP: every step of the auth form now sits in the frosted
+   glass panel over soft brand tinted blobs, matching the reference
+   design in the Turnmark palette. The shell used to be code steps
+   only; the owner asked for one glass design across the whole form. */
 .cardGlass {
   position: relative;
   isolation: isolate;
@@ -258,7 +259,7 @@
   text-align: center;
 }
 
-.cardGlass .label {
+.cardGlass .codeBlock .label {
   text-align: center;
 }
 
@@ -346,12 +347,16 @@
   color: var(--tm-near-black, #111318);
 }
 
+/* The single wide code field is now only the backup code entry: one
+   alphanumeric string rather than six digits. It carries the same
+   glass language as the digit boxes (translucent fill, same border
+   and radius) instead of the old opaque white. */
 .codeInput {
   width: 100%;
   height: 60px;
   border: 1.5px solid #e8e0d2;
   border-radius: 14px;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.82);
   text-align: center;
   font-size: 24px;
   font-weight: 700;
@@ -362,7 +367,17 @@
 
 .codeInput:focus {
   border-color: var(--tm-primary, #ff6b2b);
+  background: #fff;
   box-shadow: 0 0 0 4px rgba(255, 107, 43, 0.14);
+}
+
+.codeInput[data-invalid="true"] {
+  border-color: #d92d4f;
+  background: #fff5f6;
+}
+
+.codeInput:disabled {
+  opacity: 0.65;
 }
 
 .mfaTabs {

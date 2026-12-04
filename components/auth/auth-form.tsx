@@ -114,9 +114,9 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
       }
       if (mode === "sign-in" && (signIn.status === "needs_second_factor" || signIn.status === "needs_client_trust")) {
         setStep("second-factor");
-        const emailFactor = signIn.supportedSecondFactors?.some((factor) => factor.strategy === "email_code");
-        if (emailFactor) {
-          setMfaStrategy("email_code");
+        const strategy = pickSecondFactorStrategy();
+        setMfaStrategy(strategy);
+        if (strategy === "email_code") {
           void signIn.mfa.sendEmailCode().catch(() => undefined);
         }
       }
@@ -221,12 +221,43 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     return signIn.status === "needs_second_factor" || signIn.status === "needs_client_trust";
   }
 
+  // The second factor the step opens on: email code when the account
+  // offers it (it is the one this form can send without the user doing
+  // anything), otherwise the first factor the account supports.
+  // Opening on email code unconditionally left accounts whose only
+  // second factor is an authenticator app or backup codes on a step
+  // that would have submitted their code to the wrong verifier.
+  function pickSecondFactorStrategy(): MfaStrategy {
+    const factors = signIn.supportedSecondFactors ?? [];
+    if (factors.some((factor) => factor.strategy === "email_code")) return "email_code";
+    const first = factors[0]?.strategy;
+    return first === "totp" || first === "backup_code" ? first : "email_code";
+  }
+
   async function enterSecondFactorStep() {
     setStep("second-factor");
-    const emailFactor = signIn.supportedSecondFactors?.some((factor) => factor.strategy === "email_code");
-    if (emailFactor) {
-      setMfaStrategy("email_code");
+    // The first factor code is spent; the step starts empty rather
+    // than showing it in the new method's boxes, where the first
+    // digit typed over it would submit a mangled mix of both codes.
+    setCode("");
+    const strategy = pickSecondFactorStrategy();
+    setMfaStrategy(strategy);
+    if (strategy === "email_code") {
       await signIn.mfa.sendEmailCode();
+    }
+  }
+
+  // Each method starts with an empty code: a code typed for one method
+  // is meaningless to another, and the digit boxes would otherwise show
+  // a backup code's letters where digits belong. Switching to the email
+  // method sends its code, as the tab has always done.
+  function switchMfaStrategy(next: MfaStrategy) {
+    if (next === mfaStrategy) return;
+    setMfaStrategy(next);
+    setCode("");
+    setError("");
+    if (next === "email_code") {
+      void signIn.mfa.sendEmailCode().catch(() => undefined);
     }
   }
 
@@ -388,17 +419,24 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     }
   }
 
-  async function verifySecondFactor() {
+  async function verifySecondFactor(codeValue: string) {
+    // A completed second factor completes the sign-in, so it gets the
+    // same Verified moment as a first factor code: the hold is set
+    // before Clerk sees the code and released on every branch that
+    // routes anywhere but the success pause.
+    successHoldRef.current = true;
     const result =
       mfaStrategy === "email_code"
-        ? await signIn.mfa.verifyEmailCode({ code })
+        ? await signIn.mfa.verifyEmailCode({ code: codeValue })
         : mfaStrategy === "totp"
-          ? await signIn.mfa.verifyTOTP({ code })
-          : await signIn.mfa.verifyBackupCode({ code });
+          ? await signIn.mfa.verifyTOTP({ code: codeValue })
+          : await signIn.mfa.verifyBackupCode({ code: codeValue });
     if (result.error) throw result.error;
     if (signIn.status === "complete") {
+      await showVerified();
       await finalize(signIn);
     } else {
+      successHoldRef.current = false;
       setError("That code was not accepted. Check it and try again.");
     }
   }
@@ -461,7 +499,7 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     try {
       if (step === "verify") return await verifyCode(codeOverride ?? code);
       if (step === "complete-profile") return await completeProfile();
-      if (step === "second-factor") return await verifySecondFactor();
+      if (step === "second-factor") return await verifySecondFactor(codeOverride ?? code);
       if (step === "reset-code") return await verifyResetCode(codeOverride ?? code);
       if (step === "reset-password") return await submitNewPassword();
       if (mode === "sign-in") {
@@ -475,7 +513,7 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
       // land immediately.
       successHoldRef.current = false;
       setVerified(false);
-      if (step === "verify" || step === "reset-code") setShakeKey((current) => current + 1);
+      if (step === "verify" || step === "reset-code" || step === "second-factor") setShakeKey((current) => current + 1);
       setError(authErrorMessage(cause, step === "verify" || step === "reset-code" || step === "second-factor" ? "verify" : mode));
     } finally {
       setBusy(false);
@@ -572,16 +610,24 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
   const missing = signUp.missingFields ?? [];
   const secondFactors = signIn.supportedSecondFactors ?? [];
   // The address an email second factor was sent to, as far as the form can
-  // know it: the identifier when the user signed in with an email address,
-  // otherwise the masked identifier Clerk reports for the email code
-  // factor (the only source after a page reload resumes at this step).
+  // know it in full: the identifier typed into this form when it is an
+  // email address, else the identifier recorded on the sign-in attempt
+  // itself (the source that survives a page reload resuming at this
+  // step, when the form's own field is empty again). When the attempt
+  // was made with a username, neither holds the address, and the only
+  // source left is the masked identifier Clerk reports for the email
+  // code factor; Clerk does not hand the full address to a sign-in it
+  // cannot tie to the address the user typed, so the mask stays there.
   const emailCodeFactor = secondFactors.find((factor) => factor.strategy === "email_code");
+  const attemptIdentifier = mode === "sign-in" && signIn.identifier ? normalizeAuthEmail(signIn.identifier) : "";
   const secondFactorEmail =
     mode === "sign-in" && isValidAuthEmail(normalizeAuthEmail(identifier))
       ? normalizeAuthEmail(identifier)
-      : emailCodeFactor && "safeIdentifier" in emailCodeFactor
-        ? emailCodeFactor.safeIdentifier
-        : "";
+      : attemptIdentifier && isValidAuthEmail(attemptIdentifier)
+        ? attemptIdentifier
+        : emailCodeFactor && "safeIdentifier" in emailCodeFactor
+          ? emailCodeFactor.safeIdentifier
+          : "";
 
   const headings: Record<Step, { title: string; sub: React.ReactNode }> = {
     start:
@@ -611,10 +657,8 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
                 : "Sign in"
               : "Create account";
 
-  const isCodeStep = step === "verify" || step === "reset-code";
-
   return (
-    <div className={isCodeStep ? `${styles.card} ${styles.cardGlass}` : styles.card}>
+    <div className={`${styles.card} ${styles.cardGlass}`}>
       <h1 className={styles.title}>{headings[step].title}</h1>
       <p className={styles.sub}>{headings[step].sub}</p>
 
@@ -868,46 +912,84 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
               {secondFactors.length > 1 ? (
                 <div className={styles.mfaTabs} role="tablist" aria-label="Verification method">
                   {secondFactors.some((f) => f.strategy === "email_code") ? (
-                    <button type="button" data-active={mfaStrategy === "email_code" ? "true" : undefined} onClick={() => { setMfaStrategy("email_code"); void signIn.mfa.sendEmailCode().catch(() => undefined); }}>
+                    <button type="button" data-active={mfaStrategy === "email_code" ? "true" : undefined} onClick={() => switchMfaStrategy("email_code")}>
                       Email code
                     </button>
                   ) : null}
                   {secondFactors.some((f) => f.strategy === "totp") ? (
-                    <button type="button" data-active={mfaStrategy === "totp" ? "true" : undefined} onClick={() => setMfaStrategy("totp")}>
+                    <button type="button" data-active={mfaStrategy === "totp" ? "true" : undefined} onClick={() => switchMfaStrategy("totp")}>
                       Authenticator app
                     </button>
                   ) : null}
                   {secondFactors.some((f) => f.strategy === "backup_code") ? (
-                    <button type="button" data-active={mfaStrategy === "backup_code" ? "true" : undefined} onClick={() => setMfaStrategy("backup_code")}>
+                    <button type="button" data-active={mfaStrategy === "backup_code" ? "true" : undefined} onClick={() => switchMfaStrategy("backup_code")}>
                       Backup code
                     </button>
                   ) : null}
                 </div>
               ) : null}
               {mfaStrategy === "email_code" && secondFactorEmail ? (
-                <p className={styles.codeDestination}>
-                  Code sent to <strong>{secondFactorEmail}</strong>
-                </p>
+                <>
+                  <div className={styles.codeBadge} aria-hidden="true">
+                    <Mail size={26} />
+                  </div>
+                  <p className={styles.codeDestination}>
+                    Code sent to <strong>{secondFactorEmail}</strong>
+                  </p>
+                </>
               ) : null}
               <label className={styles.label} htmlFor="auth-mfa-code">
                 {mfaStrategy === "totp" ? "Authenticator code" : mfaStrategy === "backup_code" ? "Backup code" : "Verification code"}
               </label>
-              <input
-                id="auth-mfa-code"
-                className={styles.codeInput}
-                aria-describedby={error ? "auth-error" : undefined}
-                aria-invalid={Boolean(error)}
-                inputMode={mfaStrategy === "backup_code" ? "text" : "numeric"}
-                autoComplete="one-time-code"
-                required
-                autoFocus
-                value={code}
-                onChange={(e) => {
-                  setCode(e.target.value);
-                  if (error) setError("");
-                }}
-                placeholder="••••••"
-              />
+              {mfaStrategy === "backup_code" ? (
+                // A backup code is one alphanumeric string, not six
+                // digits, so it keeps a single wide field, styled in
+                // the same glass language as the digit boxes.
+                <input
+                  id="auth-mfa-code"
+                  className={styles.codeInput}
+                  data-invalid={Boolean(error) ? "true" : undefined}
+                  aria-describedby={error ? "auth-error" : undefined}
+                  aria-invalid={Boolean(error)}
+                  inputMode="text"
+                  autoComplete="one-time-code"
+                  required
+                  autoFocus
+                  disabled={busy || verified}
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    if (error) setError("");
+                    if (verified) setVerified(false);
+                  }}
+                  placeholder="••••••"
+                />
+              ) : (
+                <CodeInput
+                  id="auth-mfa-code"
+                  groupLabel="6 digit verification code"
+                  value={code}
+                  onChange={(next) => {
+                    setCode(next);
+                    if (error) setError("");
+                    if (verified) setVerified(false);
+                  }}
+                  onComplete={(full) => {
+                    void runFlow(full);
+                  }}
+                  disabled={busy || verified}
+                  invalid={Boolean(error)}
+                  success={verified}
+                  shakeKey={shakeKey}
+                  describedBy={error ? "auth-error" : undefined}
+                  autoFocus
+                />
+              )}
+              {verified ? (
+                <p className={styles.verifiedPill} role="status">
+                  <Check size={15} aria-hidden="true" /> Verified
+                </p>
+              ) : null}
             </div>
           ) : null}
 
@@ -1030,7 +1112,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
         <AuthFormLoading />
       </ClerkLoading>
       <ClerkFailed>
-        <div className={styles.card} role="alert">
+        <div className={`${styles.card} ${styles.cardGlass}`} role="alert">
           <h1 className={styles.title}>Sign-in is temporarily unavailable</h1>
           <p className={styles.sub}>Please check your connection and try again.</p>
           <button className={styles.primaryButton} type="button" onClick={() => window.location.reload()}>
