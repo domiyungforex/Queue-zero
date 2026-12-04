@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -25,13 +27,23 @@ describe("BusinessSelector", () => {
 
     // Open the dropdown to inspect option labels.
     const trigger = screen.getByRole("button", { name: /Workspace/ });
+    // The closed header selector must show the current workspace name itself,
+    // not only its Personal or Organization meta label.
+    expect(trigger.textContent).toContain("My teaching");
+    expect(trigger.textContent).toContain("Personal");
     fireEvent.click(trigger);
     expect(screen.getByRole("option", { name: /My teaching/ })).toBeTruthy();
     expect(screen.getByRole("option", { name: /North University/ })).toBeTruthy();
 
     // Organisation IDs must not appear in readable content.
     expect(document.body.textContent).not.toContain(organizationId);
-    expect(screen.getByRole("button", { name: "Switch workspace" })).toBeTruthy();
+    const submit = screen.getByRole("button", { name: "Switch workspace" });
+    expect(submit).toBeTruthy();
+    // The dashboard shell styles only this button as the dark submit control;
+    // the attribute is what keeps the dropdown trigger and option rows out of
+    // that rule so their workspace names stay visible.
+    expect(submit.hasAttribute("data-switch-submit")).toBe(true);
+    expect(trigger.hasAttribute("data-switch-submit")).toBe(false);
   });
 
   it("offers workspace creation without rendering a redundant switcher", () => {
@@ -53,5 +65,28 @@ describe("BusinessSelector", () => {
     expect(screen.getAllByText(/Personal Workspace/).length).toBeGreaterThan(0);
     expect(screen.getByText("General Clinic")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Add workspace" }).getAttribute("href")).toBe("/onboarding?new=workspace");
+  });
+});
+
+describe("workspace shell switcher styles", () => {
+  // Regression guard for the live defect where workspace names were present
+  // in the DOM but invisible: legacy shell CSS set font-size: 0 on every
+  // button inside the header switcher form (a leftover from the old native
+  // select design) and replaced button text with a "Switch" pseudo label.
+  // jsdom does not apply the CSS module, so pin the stylesheet itself.
+  const css = readFileSync(join(process.cwd(), "components/dashboard/workspace-shell.module.css"), "utf8");
+
+  it("never zeroes the text of header switcher buttons", () => {
+    expect(css).not.toMatch(/\.headerSwitcher\s+form\s+button\s*\{[^}]*font-size:\s*0/);
+    expect(css).not.toMatch(/\.headerSwitcher\s+form\s+button[^{]*\{[^}]*font-size:\s*0/);
+  });
+
+  it("does not replace header switcher button text with a pseudo label", () => {
+    expect(css).not.toContain(".headerSwitcher form button:after");
+    expect(css).not.toContain(".headerSwitcher form button::after");
+  });
+
+  it("scopes the dark header submit styling to the switch submit button only", () => {
+    expect(css).toMatch(/\.headerSwitcher\s+form\s+button\[data-switch-submit\]\s*\{[^}]*background:\s*var\(--dash-ink\)/);
   });
 });

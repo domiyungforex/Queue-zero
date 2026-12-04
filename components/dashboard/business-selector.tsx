@@ -23,7 +23,7 @@ export function BusinessSelector({ businessId, memberships }: {
         meta: membership.workspaceOwnership === "INDIVIDUAL" ? "Personal" : "Organization",
       }))}
     />
-    <div className="flex flex-wrap gap-2"><button disabled={pending} className="min-h-11 flex-1 rounded-lg border border-black/20 px-3 font-medium disabled:opacity-50">{pending ? "Switching…" : "Switch workspace"}</button><Link className="inline-flex min-h-11 items-center px-2 text-sm font-semibold underline" href="/onboarding?new=workspace">Add</Link></div>
+    <div className="flex flex-wrap gap-2"><button data-switch-submit disabled={pending} className="min-h-11 flex-1 rounded-lg border border-black/20 px-3 font-medium disabled:opacity-50">{pending ? "Switching…" : "Switch workspace"}</button><Link className="inline-flex min-h-11 items-center px-2 text-sm font-semibold underline" href="/onboarding?new=workspace">Add</Link></div>
     <p className="sr-only" role="status" aria-live="polite">{pending ? "Validating workspace access." : ""}</p>
     {state.error && <p role="alert" className="text-sm text-red-800">{state.error}</p>}
   </form>;
