@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Check, Clock3, QrCode, Radio, ScanLine } from "lucide-react";
 import { FrequentlyAskedQuestions } from "@/components/marketing/faq";
+import { SectorDemos } from "@/components/marketing/sector-demos";
 import { Arrow, MarketingFrame } from "@/components/marketing/site";
 import { MarketingClosingActions, MarketingHeroActions } from "@/components/marketing/session-actions";
 import { FeatureIllustrationCard, IndustryIllustration, ProfessionalCharacter } from "@/components/ui/turnmark-system";
@@ -70,6 +71,8 @@ export default function Home() {
             ))}
           </div>
         </div>
+
+        <SectorDemos />
 
         <section className={styles.tmFeatureStrip} id="product" aria-labelledby="product-title">
           <div className={styles.tmSectionHeading}><p>BUILT FOR REAL-WORLD FLOW</p><h2 id="product-title">One platform. Specialized tools.</h2><span>Queues stay fast and focused. Attendance and supported appointments use the same trusted organization foundation.</span></div>
