@@ -1289,6 +1289,166 @@ export type Database = {
                     }
                 ];
             };
+            "gateway_devices": {
+                Row: {
+                    "business_id": string;
+                    "created_at": string;
+                    "id": string;
+                    "last_seen_at": string | null;
+                    "model": string | null;
+                    "name": string;
+                    "revoked_at": string | null;
+                    "signing_secret": string;
+                    "token_hash": string;
+                };
+                Insert: {
+                    "business_id": string;
+                    "created_at"?: string;
+                    "id": string;
+                    "last_seen_at"?: string | null;
+                    "model"?: string | null;
+                    "name": string;
+                    "revoked_at"?: string | null;
+                    "signing_secret": string;
+                    "token_hash": string;
+                };
+                Update: {
+                    "business_id"?: string;
+                    "created_at"?: string;
+                    "id"?: string;
+                    "last_seen_at"?: string | null;
+                    "model"?: string | null;
+                    "name"?: string;
+                    "revoked_at"?: string | null;
+                    "signing_secret"?: string;
+                    "token_hash"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "gateway_devices_business_id_fkey";
+                        columns: [
+                            "business_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "businesses";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "gateway_inbound_messages": {
+                Row: {
+                    "business_id": string;
+                    "created_at": string;
+                    "device_id": string;
+                    "id": string;
+                    "idempotency_key": string;
+                    "message": string;
+                    "received_at": string;
+                    "sender": string;
+                    "ticket_id": string | null;
+                };
+                Insert: {
+                    "business_id": string;
+                    "created_at"?: string;
+                    "device_id": string;
+                    "id"?: string;
+                    "idempotency_key": string;
+                    "message": string;
+                    "received_at": string;
+                    "sender": string;
+                    "ticket_id"?: string | null;
+                };
+                Update: {
+                    "business_id"?: string;
+                    "created_at"?: string;
+                    "device_id"?: string;
+                    "id"?: string;
+                    "idempotency_key"?: string;
+                    "message"?: string;
+                    "received_at"?: string;
+                    "sender"?: string;
+                    "ticket_id"?: string | null;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "gateway_inbound_messages_business_id_fkey";
+                        columns: [
+                            "business_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "businesses";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "gateway_inbound_messages_device_id_fkey";
+                        columns: [
+                            "device_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "gateway_devices";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "gateway_inbound_messages_ticket_id_fkey";
+                        columns: [
+                            "ticket_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "tickets";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "gateway_pairing_codes": {
+                Row: {
+                    "business_id": string;
+                    "code_hash": string;
+                    "consumed_at": string | null;
+                    "created_at": string;
+                    "created_by": string | null;
+                    "expires_at": string;
+                    "id": string;
+                };
+                Insert: {
+                    "business_id": string;
+                    "code_hash": string;
+                    "consumed_at"?: string | null;
+                    "created_at"?: string;
+                    "created_by"?: string | null;
+                    "expires_at": string;
+                    "id"?: string;
+                };
+                Update: {
+                    "business_id"?: string;
+                    "code_hash"?: string;
+                    "consumed_at"?: string | null;
+                    "created_at"?: string;
+                    "created_by"?: string | null;
+                    "expires_at"?: string;
+                    "id"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "gateway_pairing_codes_business_id_fkey";
+                        columns: [
+                            "business_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "businesses";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
             "institution_invitations": {
                 Row: {
                     "accepted_at": string | null;
@@ -1473,6 +1633,7 @@ export type Database = {
                     "created_at": string;
                     "deduplication_key": string;
                     "error_message": string | null;
+                    "gateway_device_id": string | null;
                     "id": string;
                     "lease_token": string | null;
                     "lease_until": string | null;
@@ -1489,6 +1650,7 @@ export type Database = {
                     "created_at"?: string;
                     "deduplication_key": string;
                     "error_message"?: string | null;
+                    "gateway_device_id"?: string | null;
                     "id"?: string;
                     "lease_token"?: string | null;
                     "lease_until"?: string | null;
@@ -1505,6 +1667,7 @@ export type Database = {
                     "created_at"?: string;
                     "deduplication_key"?: string;
                     "error_message"?: string | null;
+                    "gateway_device_id"?: string | null;
                     "id"?: string;
                     "lease_token"?: string | null;
                     "lease_until"?: string | null;
@@ -1516,6 +1679,17 @@ export type Database = {
                     "type"?: Database["public"]['Enums']["notification_type"];
                 };
                 Relationships: [
+                    {
+                        foreignKeyName: "notifications_gateway_device_id_fkey";
+                        columns: [
+                            "gateway_device_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "gateway_devices";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
                     {
                         foreignKeyName: "notifications_ticket_id_fkey";
                         columns: [
@@ -2994,6 +3168,7 @@ export type Database = {
                     "created_at": string;
                     "deduplication_key": string;
                     "error_message": string | null;
+                    "gateway_device_id": string | null;
                     "id": string;
                     "lease_token": string | null;
                     "lease_until": string | null;
@@ -3010,6 +3185,82 @@ export type Database = {
                     isOneToOne: false;
                     isSetofReturn: true;
                 };
+            };
+            "gateway_claim_jobs": {
+                Args: {
+                    "p_device_id": string;
+                    "p_limit": number;
+                };
+                Returns: {
+                    "business_name": string;
+                    "display_number": string;
+                    "job_id": string;
+                    "phone": string;
+                    "service_name": string;
+                }[];
+            };
+            "gateway_exchange_pairing_code": {
+                Args: {
+                    "p_code_hash": string;
+                    "p_device_id": string;
+                    "p_device_name": string;
+                    "p_model": string | null;
+                    "p_signing_secret": string;
+                    "p_token_hash": string;
+                };
+                Returns: string;
+            };
+            "gateway_org_configured": {
+                Args: {
+                    "p_business_id": string;
+                };
+                Returns: boolean;
+            };
+            "gateway_record_inbound": {
+                Args: {
+                    "p_device_id": string;
+                    "p_idempotency_key": string;
+                    "p_message": string;
+                    "p_received_at": string;
+                    "p_sender": string;
+                };
+                Returns: boolean;
+            };
+            "gateway_report_result": {
+                Args: {
+                    "p_device_id": string;
+                    "p_error": string | null;
+                    "p_job_id": string;
+                    "p_status": string;
+                };
+                Returns: string;
+            };
+            "issue_gateway_pairing_code": {
+                Args: {
+                    "p_business_id": string;
+                    "p_code_hash": string;
+                };
+                Returns: string;
+            };
+            "list_gateway_devices": {
+                Args: {
+                    "p_business_id": string;
+                };
+                Returns: {
+                    "created_at": string;
+                    "id": string;
+                    "last_seen_at": string | null;
+                    "model": string | null;
+                    "name": string;
+                    "revoked_at": string | null;
+                }[];
+            };
+            "revoke_gateway_device": {
+                Args: {
+                    "p_business_id": string;
+                    "p_device_id": string;
+                };
+                Returns: undefined;
             };
             "confirm_checkout": {
                 Args: {
@@ -3712,7 +3963,7 @@ export type Database = {
             "attendance_status": "PRESENT" | "LATE" | "ABSENT" | "EARLY_LEAVE" | "INCOMPLETE" | "EXCUSED" | "FLAGGED";
             "business_role": "owner" | "admin" | "staff" | "lecturer" | "student";
             "notification_channel": "web_push" | "sms" | "whatsapp";
-            "notification_status": "pending" | "sent" | "failed" | "skipped";
+            "notification_status": "pending" | "sent" | "failed" | "skipped" | "queued" | "dispatched";
             "notification_type": "almost_your_turn" | "your_turn" | "queue_paused";
             "organization_mode": "BUSINESS" | "SCHOOL" | "HYBRID";
             "organization_type": "UNIVERSITY_SCHOOL" | "HOSPITAL_CLINIC" | "BANK_FINANCIAL" | "SALON_BARBERSHOP" | "GOVERNMENT_OFFICE" | "COMPANY_OTHER";
@@ -3787,7 +4038,7 @@ export const Constants = {
     "public": {
         Enums: {
             "attendance_status": ["PRESENT", "LATE", "ABSENT", "EARLY_LEAVE", "INCOMPLETE", "EXCUSED", "FLAGGED"], "business_role": ["owner", "admin", "staff", "lecturer", "student"], "notification_channel": ["web_push",
-                    "sms", "whatsapp"], "notification_status": ["pending", "sent", "failed", "skipped"], "notification_type": ["almost_your_turn", "your_turn", "queue_paused"], "organization_mode": ["BUSINESS", "SCHOOL", "HYBRID"], "organization_type": ["UNIVERSITY_SCHOOL", "HOSPITAL_CLINIC", "BANK_FINANCIAL", "SALON_BARBERSHOP", "GOVERNMENT_OFFICE", "COMPANY_OTHER"], "organization_verification_status": ["UNVERIFIED", "PENDING", "VERIFIED", "REJECTED"], "person_type": ["CUSTOMER", "STUDENT", "EMPLOYEE", "VISITOR", "GUEST"], "professional_category": ["LECTURER_TEACHER", "DOCTOR", "NURSE", "BANKER", "BARBER_STYLIST", "CONSULTANT", "OTHER_PROFESSIONAL"], "queue_status": ["open", "paused", "closed"], "session_status": ["DRAFT", "SCHEDULED", "OPEN", "PAUSED", "CLOSED", "COMPLETED"], "session_type": ["QUEUE", "CLASS", "VISIT", "APPOINTMENT", "EVENT", "SHIFT"], "subscription_plan": ["FREE", "STARTER", "BUSINESS"], "subscription_status": ["pending", "active", "past_due", "cancelled", "expired"], "ticket_actor_type": ["customer", "staff", "system"], "ticket_event_type": ["joined", "called", "recalled", "completed", "no_show", "cancelled"], "ticket_status": ["waiting", "serving", "completed", "no_show", "cancelled"], "workspace_ownership": ["ORGANIZATION", "INDIVIDUAL"]
+                    "sms", "whatsapp"], "notification_status": ["pending", "sent", "failed", "skipped", "queued", "dispatched"], "notification_type": ["almost_your_turn", "your_turn", "queue_paused"], "organization_mode": ["BUSINESS", "SCHOOL", "HYBRID"], "organization_type": ["UNIVERSITY_SCHOOL", "HOSPITAL_CLINIC", "BANK_FINANCIAL", "SALON_BARBERSHOP", "GOVERNMENT_OFFICE", "COMPANY_OTHER"], "organization_verification_status": ["UNVERIFIED", "PENDING", "VERIFIED", "REJECTED"], "person_type": ["CUSTOMER", "STUDENT", "EMPLOYEE", "VISITOR", "GUEST"], "professional_category": ["LECTURER_TEACHER", "DOCTOR", "NURSE", "BANKER", "BARBER_STYLIST", "CONSULTANT", "OTHER_PROFESSIONAL"], "queue_status": ["open", "paused", "closed"], "session_status": ["DRAFT", "SCHEDULED", "OPEN", "PAUSED", "CLOSED", "COMPLETED"], "session_type": ["QUEUE", "CLASS", "VISIT", "APPOINTMENT", "EVENT", "SHIFT"], "subscription_plan": ["FREE", "STARTER", "BUSINESS"], "subscription_status": ["pending", "active", "past_due", "cancelled", "expired"], "ticket_actor_type": ["customer", "staff", "system"], "ticket_event_type": ["joined", "called", "recalled", "completed", "no_show", "cancelled"], "ticket_status": ["waiting", "serving", "completed", "no_show", "cancelled"], "workspace_ownership": ["ORGANIZATION", "INDIVIDUAL"]
         }
     }
 } as const;

@@ -1,5 +1,6 @@
 import { beforeEach,describe,it,expect,vi } from 'vitest';
 const mocks=vi.hoisted(()=>({owner:vi.fn(),rpc:vi.fn()}));
+vi.mock('server-only',()=>({}));
 vi.mock('@/lib/business/membership',()=>({requireBusinessOwner:mocks.owner,requireBusinessManager:vi.fn()}));
 vi.mock('@/lib/db/server',()=>({createUserSupabaseClient:async()=>({rpc:mocks.rpc})}));
 vi.mock('@clerk/nextjs/server',()=>({clerkClient:vi.fn()}));

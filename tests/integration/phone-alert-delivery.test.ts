@@ -17,6 +17,9 @@ vi.mock("@/lib/db/join-server", () => ({
       if (table === "tickets") {
         return { select: () => ({ eq: () => ({ single: async () => ({ data: state.ticket }) }) }) };
       }
+      if (table === "gateway_devices") {
+        return { select: () => ({ eq: () => ({ is: () => ({ limit: async () => ({ data: [] }) }) }) }) };
+      }
       if (table === "notifications") {
         return {
           update: (patch: Patch) => {
@@ -36,7 +39,7 @@ const servingTicket = {
   display_number: "A042",
   sequence_number: 42,
   status: "serving",
-  queues: { name: "Customer Service", service_name: "Account Enquiries", businesses: { name: "Test Business" } },
+  queues: { business_id: "biz-1", name: "Customer Service", service_name: "Account Enquiries", businesses: { name: "Test Business" } },
 };
 const smsJob = { id: "job-1", ticket_id: "ticket-1", channel: "sms", type: "your_turn", attempts: 1, lease_token: "lease-1" };
 
@@ -48,12 +51,12 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("phone alert delivery", () => {
-  it("never sends while the Turnmark Gateway is not connected, and logs the honest reason", async () => {
+  it("never sends while no gateway phone is paired for the organisation, and logs the honest reason", async () => {
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
     await deliverNotifications();
     expect(fetch).not.toHaveBeenCalled();
     expect(state.patches).toHaveLength(1);
-    expect(state.patches[0]).toMatchObject({ status: "skipped", error_message: "Phone alerts are not configured on this deployment." });
+    expect(state.patches[0]).toMatchObject({ status: "skipped", error_message: "No Turnmark Gateway phone is paired for this organisation." });
   });
 
   it("does not contact any provider when the ticket has no phone, and logs why", async () => {

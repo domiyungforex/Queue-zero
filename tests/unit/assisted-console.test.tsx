@@ -64,10 +64,10 @@ it("shows the honest reason when the walk-in is refused and keeps the form open"
 
 it("warns once that phone alerts are not configured, and remembers the dismissal", async () => {
   render(<StaffConsole initial={initial} manager phoneAlertsConfigured={false} />);
-  await waitFor(() => expect(screen.getByText(/SMS phone alerts are not connected yet/)).toBeTruthy());
+  await waitFor(() => expect(screen.getByText(/SMS phone alerts are not connected for this workspace yet/)).toBeTruthy());
   fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-  expect(screen.queryByText(/SMS phone alerts are not connected yet/)).toBeNull();
+  expect(screen.queryByText(/SMS phone alerts are not connected for this workspace yet/)).toBeNull();
   cleanup();
   render(<StaffConsole initial={initial} manager phoneAlertsConfigured={false} />);
-  expect(screen.queryByText(/SMS phone alerts are not connected yet/)).toBeNull();
+  expect(screen.queryByText(/SMS phone alerts are not connected for this workspace yet/)).toBeNull();
 });
