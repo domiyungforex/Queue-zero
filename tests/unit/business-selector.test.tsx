@@ -1,31 +1,44 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/dashboard/actions", () => ({ switchBusiness: vi.fn() }));
 
+import { switchBusiness } from "@/app/dashboard/actions";
 import { BusinessSelector } from "@/components/dashboard/business-selector";
 import { MobileWorkspaceSwitcher } from "@/components/dashboard/mobile-workspace-switcher";
 
+const mockSwitchBusiness = vi.mocked(switchBusiness);
+
+const personalId = "00000000-0000-4000-8000-000000000001";
+const organizationId = "00000000-0000-4000-8000-000000000002";
+const memberships = [
+  { businessId: personalId, businessName: "My teaching", workspaceOwnership: "INDIVIDUAL" as const },
+  { businessId: organizationId, businessName: "North University", workspaceOwnership: "ORGANIZATION" as const },
+];
+
+beforeEach(() => {
+  mockSwitchBusiness.mockReset();
+  mockSwitchBusiness.mockResolvedValue({ error: "" });
+});
+
 afterEach(cleanup);
+
+function pickOption(name: RegExp) {
+  // The role="option" element is the <li>; the click handler lives on the
+  // button inside it, and clicks do not bubble down to children.
+  const option = screen.getByRole("option", { name });
+  const button = option.querySelector("button");
+  if (!button) throw new Error("dropdown option button not found");
+  fireEvent.click(button);
+}
 
 describe("BusinessSelector", () => {
   it("identifies personal and organization memberships without exposing IDs", () => {
-    const personalId = "00000000-0000-4000-8000-000000000001";
-    const organizationId = "00000000-0000-4000-8000-000000000002";
-    render(<BusinessSelector businessId={personalId} memberships={[
-      { businessId: personalId, businessName: "My teaching", workspaceOwnership: "INDIVIDUAL" },
-      { businessId: organizationId, businessName: "North University", workspaceOwnership: "ORGANIZATION" },
-    ]} />);
+    render(<BusinessSelector businessId={personalId} memberships={memberships} />);
 
-    // CustomDropdown renders a hidden <input id="businessId"> for the form value and a <button> trigger.
-    const hiddenInput = document.getElementById("businessId") as HTMLInputElement;
-    expect(hiddenInput).toBeTruthy();
-    expect(hiddenInput.value).toBe(personalId);
-
-    // Open the dropdown to inspect option labels.
     const trigger = screen.getByRole("button", { name: /Workspace/ });
     // The closed header selector must show the current workspace name itself,
     // not only its Personal or Organization meta label.
@@ -37,13 +50,45 @@ describe("BusinessSelector", () => {
 
     // Organisation IDs must not appear in readable content.
     expect(document.body.textContent).not.toContain(organizationId);
-    const submit = screen.getByRole("button", { name: "Switch workspace" });
-    expect(submit).toBeTruthy();
-    // The dashboard shell styles only this button as the dark submit control;
-    // the attribute is what keeps the dropdown trigger and option rows out of
-    // that rule so their workspace names stay visible.
-    expect(submit.hasAttribute("data-switch-submit")).toBe(true);
-    expect(trigger.hasAttribute("data-switch-submit")).toBe(false);
+  });
+
+  it("has no separate switch submit button", () => {
+    render(<BusinessSelector businessId={personalId} memberships={memberships} />);
+    // Switching is one step: picking a workspace is the whole interaction, so
+    // the old black "Switch workspace" submit button must not exist.
+    expect(screen.queryByRole("button", { name: "Switch workspace" })).toBeNull();
+    expect(document.querySelector("[data-switch-submit]")).toBeNull();
+  });
+
+  it("switches immediately when a workspace is picked", async () => {
+    render(<BusinessSelector businessId={personalId} memberships={memberships} />);
+    fireEvent.click(screen.getByRole("button", { name: /Workspace/ }));
+    pickOption(/North University/);
+
+    await vi.waitFor(() => expect(mockSwitchBusiness).toHaveBeenCalledTimes(1));
+    const formData = mockSwitchBusiness.mock.calls[0][1];
+    expect(formData.get("businessId")).toBe(organizationId);
+  });
+
+  it("does not switch when the current workspace is picked again", async () => {
+    render(<BusinessSelector businessId={personalId} memberships={memberships} />);
+    fireEvent.click(screen.getByRole("button", { name: /Workspace/ }));
+    pickOption(/My teaching/);
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+    expect(mockSwitchBusiness).not.toHaveBeenCalled();
+  });
+
+  it("shows the action error when a switch fails", async () => {
+    mockSwitchBusiness.mockResolvedValue({ error: "This workspace is unavailable to your account." });
+    render(<BusinessSelector businessId={personalId} memberships={memberships} />);
+    fireEvent.click(screen.getByRole("button", { name: /Workspace/ }));
+    pickOption(/North University/);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("This workspace is unavailable to your account.");
   });
 
   it("offers workspace creation without rendering a redundant switcher", () => {
@@ -70,23 +115,21 @@ describe("BusinessSelector", () => {
 
 describe("workspace shell switcher styles", () => {
   // Regression guard for the live defect where workspace names were present
-  // in the DOM but invisible: legacy shell CSS set font-size: 0 on every
-  // button inside the header switcher form (a leftover from the old native
-  // select design) and replaced button text with a "Switch" pseudo label.
+  // in the DOM but invisible: legacy shell CSS set font-size: 0 on switcher
+  // buttons (a leftover from the old native select design) and replaced
+  // button text with a "Switch" pseudo label.
   // jsdom does not apply the CSS module, so pin the stylesheet itself.
   const css = readFileSync(join(process.cwd(), "components/dashboard/workspace-shell.module.css"), "utf8");
 
   it("never zeroes the text of header switcher buttons", () => {
-    expect(css).not.toMatch(/\.headerSwitcher\s+form\s+button\s*\{[^}]*font-size:\s*0/);
-    expect(css).not.toMatch(/\.headerSwitcher\s+form\s+button[^{]*\{[^}]*font-size:\s*0/);
+    expect(css).not.toMatch(/\.headerSwitcher[^{}]*\{[^}]*font-size:\s*0/);
   });
 
   it("does not replace header switcher button text with a pseudo label", () => {
-    expect(css).not.toContain(".headerSwitcher form button:after");
-    expect(css).not.toContain(".headerSwitcher form button::after");
+    expect(css).not.toMatch(/\.headerSwitcher[^{}]*button::?after/);
   });
 
-  it("scopes the dark header submit styling to the switch submit button only", () => {
-    expect(css).toMatch(/\.headerSwitcher\s+form\s+button\[data-switch-submit\]\s*\{[^}]*background:\s*var\(--dash-ink\)/);
+  it("carries no styling for the removed switch submit button", () => {
+    expect(css).not.toContain("data-switch-submit");
   });
 });
