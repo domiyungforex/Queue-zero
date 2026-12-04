@@ -1,30 +1,39 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BellRing, Volume2 } from "lucide-react";
+import { BellRing, Smartphone, Volume2 } from "lucide-react";
 import type { PublicTicket } from "@/lib/validation/ticket";
 
 /**
- * The free, device-free call alert: when this ticket is called, the
- * customer's own phone rings (Web Audio, generated tone — no file, no
- * gateway, no cost), vibrates (Android) and flashes a full-screen
- * "IT'S YOUR TURN" state until they tap "I'm coming".
- *
- * Honesty rules: browsers only allow sound after a tap, so the alarm is
- * only ever described as ON after the AudioContext is actually running —
- * any first tap on this page arms it, and the button below does it
- * explicitly. iOS Safari cannot vibrate from a web page and only plays
- * sound while the page is open; the copy says exactly that.
+ * Two free call alerts that need no gateway and cost nothing:
+ * 1. The in-page alarm. When this ticket is called, the customer's own
+ *    phone rings (Web Audio, generated tone, no file), vibrates (Android)
+ *    and flashes a full-screen "IT'S YOUR TURN" state until they tap
+ *    "I'm coming". Browsers only allow sound after a tap, so the alarm is
+ *    only ever described as ON after the AudioContext is actually
+ *    running. iOS Safari cannot vibrate from a web page and only plays
+ *    sound while the page is open; the copy says exactly that.
+ * 2. Away alerts (Web Push). The customer can subscribe this ticket to a
+ *    browser push subscription, so the call reaches them even after they
+ *    leave the page or open another app. On iPhone this only exists for a
+ *    Home Screen installed web app, so iOS browsers that are not running
+ *    standalone get Add to Home Screen guidance instead of a button. When
+ *    push is unsupported or not configured, nothing extra renders and the
+ *    in-page alarm stands alone.
  */
-export function TurnAlarm({ status, displayNumber, queueName, businessName }: {
+export function TurnAlarm({ status, displayNumber, queueName, businessName, token }: {
   status: PublicTicket["status"];
   displayNumber: string;
   queueName: string;
   businessName: string;
+  token?: string;
 }) {
   const contextRef = useRef<AudioContext | null>(null);
   const previousStatus = useRef(status);
   const [armed, setArmed] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [away, setAway] = useState<"hidden" | "install" | "off" | "on">("hidden");
+  const [awayBusy, setAwayBusy] = useState(false);
+  const [awayMessage, setAwayMessage] = useState("");
 
   const ensureAudio = useCallback(() => {
     try {
@@ -52,6 +61,76 @@ export function TurnAlarm({ status, displayNumber, queueName, businessName }: {
       document.removeEventListener("keydown", arm);
     };
   }, [ensureAudio]);
+
+  // Work out whether away alerts can be offered, and whether this browser
+  // already holds a subscription for the ticket.
+  useEffect(() => {
+    if (!token || !process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) return;
+    if (isIosDevice() && !isStandalone()) {
+      // Deferred like the audio arming above: state only ever updates
+      // from async callbacks, never synchronously during the effect.
+      const timer = setTimeout(() => setAway("install"), 0);
+      return () => clearTimeout(timer);
+    }
+    if (!pushSupported()) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const registration = await navigator.serviceWorker.ready;
+        const existing = await registration.pushManager.getSubscription();
+        if (!cancelled) setAway(existing && Notification.permission === "granted" ? "on" : "off");
+      } catch { if (!cancelled) setAway("off"); }
+    })();
+    return () => { cancelled = true; };
+  }, [token]);
+
+  const enableAway = async () => {
+    if (!token) return;
+    setAwayBusy(true);
+    setAwayMessage("");
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setAwayMessage("Notifications are off for this browser. You can turn them on in your browser or phone settings. The alarm on this page still works while the page is open.");
+        return;
+      }
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription()
+        ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "") });
+      const value = subscription.toJSON();
+      if (!value.endpoint || !value.keys?.p256dh || !value.keys?.auth) throw new Error("Incomplete subscription");
+      const response = await fetch("/api/notifications/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, endpoint: value.endpoint, keys: value.keys }),
+      });
+      if (!response.ok) throw new Error("Subscribe failed");
+      setAway("on");
+    } catch {
+      setAwayMessage("Could not turn on away alerts. Please try again. The alarm on this page still works while the page is open.");
+    } finally { setAwayBusy(false); }
+  };
+
+  const disableAway = async () => {
+    if (!token) return;
+    setAwayBusy(true);
+    setAwayMessage("");
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        await fetch("/api/notifications/subscribe", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, endpoint: subscription.endpoint }),
+        }).catch(() => undefined);
+        await subscription.unsubscribe();
+      }
+      setAway("off");
+    } catch {
+      setAwayMessage("Could not turn off away alerts. Please try again.");
+    } finally { setAwayBusy(false); }
+  };
 
   // A fresh call (waiting → serving) always re-rings, even after an
   // earlier acknowledgement.
@@ -84,6 +163,8 @@ export function TurnAlarm({ status, displayNumber, queueName, businessName }: {
 
   if (status !== "waiting" && status !== "serving") return null;
 
+  const awayOn = away === "on";
+
   return <>
     <section className="turn-alarm-controls" aria-label="Turn alarm">
       <div>
@@ -91,13 +172,29 @@ export function TurnAlarm({ status, displayNumber, queueName, businessName }: {
         <div>
           <strong>Your turn alarm is free and built in.</strong>
           {armed
-            ? <p role="status">Alarm on — keep this page open. When you are called, this page will ring, vibrate and flash.</p>
+            ? <p role="status">{awayOn
+              ? "Alarm on. This page will ring, vibrate and flash when you are called, and away alerts can reach you after you leave."
+              : "Alarm on. Keep this page open and it will ring, vibrate and flash when you are called."}</p>
             : <p role="status">Sound needs one tap on this page before your phone can ring.</p>}
-          <p>On iPhone, web pages cannot vibrate and sound plays only while the page is open: keep this page open — your phone will ring and flash here when you&rsquo;re called.</p>
+          <p>On iPhone, web pages cannot vibrate, and the alarm on this page only sounds while the page is open.</p>
         </div>
       </div>
       {!armed && <button type="button" className="button-secondary" onClick={ensureAudio}><Volume2 size={17} aria-hidden="true" /> Enable turn alarm</button>}
-      {status === "serving" && acknowledged && <p role="status">Alarm stopped — please proceed to {queueName}.</p>}
+      {status === "serving" && acknowledged && <p role="status">Alarm stopped. Please proceed to {queueName}.</p>}
+      {away !== "hidden" && <div className="turn-alarm-away">
+        <div>
+          <Smartphone size={21} aria-hidden="true" />
+          <div>
+            <strong>Away alerts</strong>
+            {away === "install" && <p>On iPhone, away alerts need TuRnMaRk on your Home Screen. Tap the Share button, then tap Add to Home Screen. Open TuRnMaRk from your Home Screen and turn on away alerts there.</p>}
+            {away === "on" && <p role="status">Away alerts on. You can leave this page and use other apps. We will send a notification when your turn comes.</p>}
+            {away === "off" && <p>Get a notification when your turn comes, even if you leave this page or open another app.</p>}
+            {awayMessage && <p role="status">{awayMessage}</p>}
+          </div>
+        </div>
+        {away === "off" && <button type="button" className="button-secondary" disabled={awayBusy} onClick={() => void enableAway()}>{awayBusy ? "Turning on..." : "Alert me even if I leave this page"}</button>}
+        {away === "on" && <button type="button" className="button-secondary" disabled={awayBusy} onClick={() => void disableAway()}>{awayBusy ? "Turning off..." : "Turn off away alerts"}</button>}
+      </div>}
     </section>
     {ringing && <div className="turn-alarm-overlay" role="alertdialog" aria-modal="false" aria-label="It's your turn">
       <p className="turn-alarm-business">{businessName}</p>
@@ -110,7 +207,30 @@ export function TurnAlarm({ status, displayNumber, queueName, businessName }: {
   </>;
 }
 
-/** One ringtone-style burst: three bright beeps, generated — no audio file. */
+function pushSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+function isIosDevice() {
+  return /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function isStandalone() {
+  return window.matchMedia("(display-mode: standalone)").matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+function urlBase64ToUint8Array(value: string) {
+  const padding = "=".repeat((4 - (value.length % 4)) % 4);
+  const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+/** One ringtone-style burst: three bright beeps, generated. No audio file. */
 function ringOnce(context: AudioContext) {
   const start = context.currentTime;
   for (let i = 0; i < 3; i++) {

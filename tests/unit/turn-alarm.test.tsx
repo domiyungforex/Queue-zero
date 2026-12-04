@@ -54,7 +54,7 @@ describe("TurnAlarm", () => {
     render(<TurnAlarm status="waiting" {...props} />);
     FakeAudioContext.unlockAllowed = true; // the click below is the gesture
     fireEvent.click(screen.getByRole("button", { name: /Enable turn alarm/ }));
-    await waitFor(() => expect(screen.getByText(/Alarm on — keep this page open/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Alarm on\. Keep this page open/)).toBeTruthy());
     expect(screen.queryByRole("button", { name: /Enable turn alarm/ })).toBeNull();
   });
 
@@ -62,7 +62,7 @@ describe("TurnAlarm", () => {
     render(<TurnAlarm status="waiting" {...props} />);
     FakeAudioContext.unlockAllowed = true; // the tap below is the gesture
     await act(async () => { fireEvent.pointerDown(document.body); });
-    await waitFor(() => expect(screen.getByText(/Alarm on — keep this page open/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Alarm on\. Keep this page open/)).toBeTruthy());
   });
 
   it("rings, vibrates and flashes on CALLED, and stops when the customer acknowledges", async () => {
@@ -82,7 +82,7 @@ describe("TurnAlarm", () => {
     fireEvent.click(screen.getByRole("button", { name: /I’m coming/ }));
     expect(screen.queryByText("IT’S YOUR TURN")).toBeNull();
     expect(vibrate).toHaveBeenCalledWith(0);
-    expect(screen.getByText(/Alarm stopped — please proceed to Counter 3/)).toBeTruthy();
+    expect(screen.getByText(/Alarm stopped\. Please proceed to Counter 3/)).toBeTruthy();
   });
 
   it("still flashes and vibrates when called with sound locked — never claims the alarm is armed", () => {
@@ -91,7 +91,7 @@ describe("TurnAlarm", () => {
     expect(vibrate).toHaveBeenCalledWith([500, 250, 500, 250, 500]);
     expect(FakeAudioContext.instances.every((c) => c.oscillators.length === 0)).toBe(true);
     expect(screen.getByRole("button", { name: /Turn sound on/ })).toBeTruthy();
-    expect(screen.queryByText(/Alarm on —/)).toBeNull();
+    expect(screen.queryByText(/Alarm on/)).toBeNull();
   });
 
   it("stops ringing when the ticket leaves the called state", () => {

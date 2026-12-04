@@ -29,13 +29,15 @@ export async function deliverNotifications() {
 async function deliverPushJobs(db: Db, jobs: Job[]) {
   const provider = new WebPushProvider();
   await Promise.all(jobs.map(async (job) => {
-    const { data: t } = await db.from("tickets").select("public_token,status,queues(name,status)").eq("id", job.ticket_id).single();
+    const { data: t } = await db.from("tickets").select("public_token,status,display_number,queues(name,status,businesses(name))").eq("id", job.ticket_id).single();
     const { data: targets } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("ticket_id", job.ticket_id);
     const relevant = t && (job.type === "your_turn" ? t.status === "serving" : job.type === "almost_your_turn" ? t.status === "waiting" : t.queues?.status === "paused" && ["waiting", "serving"].includes(t.status));
     if (!relevant || !targets?.length) { await db.from("notifications").update({ status: "skipped", lease_until: null, lease_token: null }).eq("id", job.id).eq("lease_token", job.lease_token!); return; }
     let successes = 0; let failed = 0;
     await Promise.all(targets.map(async (target) => {
-      const notice = { title: job.type === "your_turn" ? "It’s your turn" : job.type === "almost_your_turn" ? "Almost your turn" : "Queue paused", body: job.type === "your_turn" ? `Please return to ${t.queues?.name ?? "the service area"}.` : job.type === "almost_your_turn" ? "Please start returning to the service area." : "Check your ticket or speak to staff for updates.", url: `/ticket/${t.public_token}`, tag: job.id };
+      const businessName = t.queues?.businesses?.name ?? "TuRnMaRk";
+      const queueName = t.queues?.name ?? "the service area";
+      const notice = { title: businessName, body: job.type === "your_turn" ? `Your turn, ticket ${t.display_number}. Please go to ${queueName} now.` : job.type === "almost_your_turn" ? `Ticket ${t.display_number} is almost up at ${queueName}. Please start returning.` : `The queue at ${queueName} is paused. Check your ticket for updates.`, url: `/ticket/${t.public_token}`, tag: job.ticket_id };
       try { if (job.type === "your_turn") await provider.sendCalledNotification(target, notice); else if (job.type === "almost_your_turn") await provider.sendAlmostTurnNotification(target, notice); else await provider.sendQueuePausedNotification(target, notice); successes++; }
       catch (error) { failed++; if (typeof error === "object" && error !== null && "statusCode" in error && [404, 410].includes(Number(error.statusCode))) await db.from("push_subscriptions").delete().eq("id", target.id); }
     }));

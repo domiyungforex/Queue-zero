@@ -106,5 +106,6 @@ declare module "lucide-react" {
   export const Eye: LucideIcon;
   export const Accessibility: LucideIcon;
   export const PhoneCall: LucideIcon;
+  export const Smartphone: LucideIcon;
   export const VolumeX: LucideIcon;
 }
