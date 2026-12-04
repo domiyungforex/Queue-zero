@@ -77,6 +77,17 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
   const [shakeKey, setShakeKey] = useState(0);
   const [resendSeconds, setResendSeconds] = useState(0);
   const resumed = useRef(false);
+  // The Verified moment only counts if it is actually painted. Clerk can
+  // mark the session active the moment a code is accepted, and both the
+  // navigation effect below and the render guard react to isSignedIn in
+  // that same commit, tearing the form down before the green state can
+  // show. That is what the first live sign-in did: the button still read
+  // "One moment…" when the dashboard replaced it, because showVerified
+  // only ever delayed this form's own finalize call. This hold is set
+  // before a code verification starts and released when the flow may
+  // proceed, and both of those paths check it, so the pause gates every
+  // way out of the form, not just the finalize it precedes.
+  const successHoldRef = useRef(false);
 
   const other = mode === "sign-in" ? "sign-up" : "sign-in";
   const strength = passwordScore(password);
@@ -121,12 +132,15 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
   // tap through: returnTo is the same validated return path the old
   // button pointed at, so an explicit redirect_url (for example back to
   // /admin) is honoured and the fallback stays /dashboard, or
-  // /onboarding for a new account.
+  // /onboarding for a new account. The one exception is a code step's
+  // Verified moment: while it is on screen, or its verification is
+  // still in flight, this navigation waits, and the finalize call that
+  // follows the moment performs the move instead.
   useEffect(() => {
-    if (isSignedIn) {
+    if (isSignedIn && !verified && !successHoldRef.current) {
       window.location.replace(returnTo);
     }
-  }, [isSignedIn, returnTo]);
+  }, [isSignedIn, returnTo, verified]);
 
   // A code step opens with a fresh resend countdown, whichever path
   // landed on it (sign-in code, sign-up, password reset, or a resumed
@@ -149,10 +163,14 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
 
   // The green Verified moment: shown once Clerk has accepted the code,
   // held for about a second, then the flow continues on its own. It is
-  // a confirmation, never a gate the user has to tap through.
+  // a confirmation, never a gate the user has to tap through. The
+  // caller set successHoldRef before verifying; this releases it when
+  // the moment ends, and the caller's finalize (or next step) then
+  // proceeds exactly as it would have without the pause.
   async function showVerified() {
     setVerified(true);
     await new Promise<void>((resolve) => window.setTimeout(resolve, VERIFIED_PAUSE_MS));
+    successHoldRef.current = false;
   }
 
   async function finalize(flow: typeof signIn | typeof signUp) {
@@ -286,6 +304,12 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
   }
 
   async function verifyCode(codeValue: string) {
+    // Held from before Clerk sees the code: if accepting it activates
+    // the session, the navigation paths stay gated until showVerified
+    // releases the hold. A branch that routes anywhere else (a second
+    // factor, missing profile fields, a failure message) releases it
+    // first, so nothing but the success moment is ever held.
+    successHoldRef.current = true;
     if (mode === "sign-in") {
       const result = await signIn.emailCode.verifyCode({ code: codeValue });
       if (result.error) throw result.error;
@@ -293,8 +317,10 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
         await showVerified();
         await finalize(signIn);
       } else if (needsMoreVerification()) {
+        successHoldRef.current = false;
         await enterSecondFactorStep();
       } else {
+        successHoldRef.current = false;
         setError("We could not complete sign-in. Please try again.");
       }
       return;
@@ -305,8 +331,10 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
       await showVerified();
       await finalize(signUp);
     } else if (signUp.status === "missing_requirements") {
+      successHoldRef.current = false;
       await routeMissingRequirements();
     } else {
+      successHoldRef.current = false;
       setError("We could not finish creating your account. Please try again.");
     }
   }
@@ -390,6 +418,7 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
   }
 
   async function verifyResetCode(codeValue: string) {
+    successHoldRef.current = true;
     const result = await signIn.resetPasswordEmailCode.verifyCode({ code: codeValue });
     if (result.error) throw result.error;
     if (signIn.status === "needs_new_password") {
@@ -399,6 +428,7 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
       setVerified(false);
       setStep("reset-password");
     } else {
+      successHoldRef.current = false;
       setError("That code was not accepted. Check it and try again.");
     }
   }
@@ -440,6 +470,10 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
       }
       return await handleSignUp();
     } catch (cause) {
+      // A rejected code is never held: the hold comes off in the same
+      // breath as the Verified state, so the real error and the shake
+      // land immediately.
+      successHoldRef.current = false;
       setVerified(false);
       if (step === "verify" || step === "reset-code") setShakeKey((current) => current + 1);
       setError(authErrorMessage(cause, step === "verify" || step === "reset-code" || step === "second-factor" ? "verify" : mode));
@@ -485,6 +519,7 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     setStep("start");
     setCode("");
     setError("");
+    successHoldRef.current = false;
     setVerified(false);
     setMethod("password");
   }
@@ -494,6 +529,7 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     setStep("start");
     setCode("");
     setError("");
+    successHoldRef.current = false;
     setVerified(false);
     // The identifier stays in its field so a typo can be corrected and a
     // new code sent to the right address; every other field Start over
@@ -524,9 +560,12 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     }
   }
 
-  if (isSignedIn) {
+  if (isSignedIn && !verified && !successHoldRef.current) {
     // The effect above is already navigating to the destination; show
-    // the standard loading state for the moment that takes.
+    // the standard loading state for the moment that takes. During a
+    // code step's Verified moment (or the verification still in flight
+    // that leads to it) the form stays mounted instead, so the green
+    // state is what the user sees until the move happens.
     return <AuthFormLoading />;
   }
 
