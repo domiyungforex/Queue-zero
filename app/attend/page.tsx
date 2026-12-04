@@ -31,6 +31,7 @@ const publicClassSchema = z.object({
   location_lat: z.number().nullable().optional().default(null),
   location_lng: z.number().nullable().optional().default(null),
   geofence_radius_meters: z.number().nullable().optional().default(100),
+  location_accuracy_meters: z.number().nullable().optional().default(null),
   open: z.boolean().default(true),
 });
 
@@ -61,7 +62,7 @@ async function resolveAttendanceClass(token: string) {
     if (parsed.data.location_lat == null || parsed.data.location_lng == null) {
       const { data: zone } = await db
         .from("class_sessions")
-        .select("location_lat, location_lng, geofence_radius_meters")
+        .select("location_lat, location_lng, geofence_radius_meters, location_accuracy_meters")
         .eq("id", payload.session_id)
         .eq("organization_id", payload.organization_id)
         .maybeSingle();
@@ -70,6 +71,7 @@ async function resolveAttendanceClass(token: string) {
         parsed.data.location_lat = zone.location_lat;
         parsed.data.location_lng = zone.location_lng;
         parsed.data.geofence_radius_meters = zone.geofence_radius_meters ?? parsed.data.geofence_radius_meters;
+        parsed.data.location_accuracy_meters = zone.location_accuracy_meters ?? parsed.data.location_accuracy_meters;
       }
     }
     return { classInfo: parsed.data, message: null };
@@ -78,7 +80,7 @@ async function resolveAttendanceClass(token: string) {
   // Attempt 2 (Fallback): Query class session directly with service-role client
   const { data: cls } = await db
     .from("class_sessions")
-    .select("id, organization_id, course_id, title, planned_ends_at, attendance_closes_at, verification_mode, location_lat, location_lng, geofence_radius_meters, arrival_open, qr_revoked_at")
+    .select("id, organization_id, course_id, title, planned_ends_at, attendance_closes_at, verification_mode, location_lat, location_lng, geofence_radius_meters, location_accuracy_meters, arrival_open, qr_revoked_at")
     .eq("id", payload.session_id)
     .eq("organization_id", payload.organization_id)
     .maybeSingle();
@@ -128,6 +130,7 @@ async function resolveAttendanceClass(token: string) {
     location_lat: cls.location_lat,
     location_lng: cls.location_lng,
     geofence_radius_meters: cls.geofence_radius_meters ?? 100,
+    location_accuracy_meters: cls.location_accuracy_meters ?? null,
     open: true,
   };
 

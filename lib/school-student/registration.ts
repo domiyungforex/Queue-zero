@@ -159,6 +159,7 @@ export async function identifyStudent(organizationId: string, matricNumber: stri
       location_lat: z.number().nullable().optional(),
       location_lng: z.number().nullable().optional(),
       geofence_radius_meters: z.number().nullable().optional(),
+      location_accuracy_meters: z.number().nullable().optional(),
     })).optional(),
   }).safeParse(result.data);
   if (result.error || !body.success || !body.data.ok || !body.data.student_id) {
@@ -180,7 +181,7 @@ export async function identifyStudent(organizationId: string, matricNumber: stri
     department: body.data.department ?? "",
     level: body.data.level ?? "",
     photoUrl,
-    sessions: sessions.map(({ id, code, title, session_title, starts_at, location_required, location_lat, location_lng, geofence_radius_meters }) => ({
+    sessions: sessions.map(({ id, code, title, session_title, starts_at, location_required, location_lat, location_lng, geofence_radius_meters, location_accuracy_meters }) => ({
       id,
       code,
       title,
@@ -190,6 +191,7 @@ export async function identifyStudent(organizationId: string, matricNumber: stri
       latitude: location_lat ?? null,
       longitude: location_lng ?? null,
       radiusMeters: geofence_radius_meters ?? null,
+      sessionAccuracyMeters: location_accuracy_meters ?? null,
     })),
   };
 }

@@ -52,6 +52,7 @@ export async function manageSchool(_previous: SchoolActionState, form: FormData)
       if (!raw.location_lat || raw.location_lat === "") raw.location_lat = null;
       if (!raw.location_lng || raw.location_lng === "") raw.location_lng = null;
       if (!raw.geofence_radius_meters || raw.geofence_radius_meters === "") raw.geofence_radius_meters = null;
+      if (!raw.location_accuracy_meters || raw.location_accuracy_meters === "") raw.location_accuracy_meters = null;
     }
     const parsed = schoolInputSchema.safeParse(raw);
     if (!parsed.success) {
@@ -80,8 +81,8 @@ export async function manageSchool(_previous: SchoolActionState, form: FormData)
     let result: { data: unknown; error: { code?: string; message?: string } | null } = { data: null, error: null };
 
     if (action === "class") {
-      // Primary call with all 11 parameters (smart attendance system schema)
-      const primaryResult = await db.rpc("school_create_accountless_class", {
+      // Primary call with all 12 parameters (smart attendance system schema)
+      const createArgs = {
         p_organization_id: membership.businessId,
         p_course_id: parsed.data.course_id,
         p_starts_at: parsed.data.starts_at,
@@ -93,7 +94,21 @@ export async function manageSchool(_previous: SchoolActionState, form: FormData)
         p_location_lat: parsed.data.location_lat ?? null,
         p_location_lng: parsed.data.location_lng ?? null,
         p_geofence_radius_meters: parsed.data.geofence_radius_meters ?? 100,
+      };
+      let primaryResult = await db.rpc("school_create_accountless_class", {
+        ...createArgs,
+        p_location_accuracy_meters: parsed.data.location_accuracy_meters ?? null,
       });
+      if (
+        primaryResult.error &&
+        (primaryResult.error.code === "PGRST202" ||
+          (primaryResult.error.message && primaryResult.error.message.includes("schema cache")))
+      ) {
+        // The database predates the pin accuracy parameter: retry with the
+        // 11 parameter signature so the session still opens with its pin.
+        // Only the pin accuracy is dropped.
+        primaryResult = await db.rpc("school_create_accountless_class", createArgs);
+      }
 
       // If the database has an older RPC signature (e.g. 7 parameters from 20261110030000_smart_attendance_modes.sql
       // or PostgREST schema cache hasn't reloaded the 11-param signature), gracefully fall back:
@@ -151,6 +166,14 @@ export async function manageSchool(_previous: SchoolActionState, form: FormData)
       }
     } else if (action === "revoke_qr") {
       result = await db.rpc("school_revoke_qr", { p_organization_id: membership.businessId, p_class_id: parsed.data.class_id }).then(value => ({ ...value, data: value.error ? null : { message: "Class QR revoked." } }));
+    } else if (action === "recentre") {
+      result = await db.rpc("school_recentre_class_location", {
+        p_organization_id: membership.businessId,
+        p_class_id: parsed.data.class_id,
+        p_location_lat: parsed.data.location_lat,
+        p_location_lng: parsed.data.location_lng,
+        p_location_accuracy_meters: parsed.data.location_accuracy_meters ?? null,
+      });
     } else if (action === "enroll") {
       result = await db.rpc("school_import_roster", { p_organization_id: membership.businessId, p_course_id: parsed.data.course_id, p_students: parsed.data.students });
     } else {
@@ -158,7 +181,7 @@ export async function manageSchool(_previous: SchoolActionState, form: FormData)
     }
     if (result.error) {
       if (process.env.NODE_ENV !== "production") console.warn("School action failed", { action, code: result.error.code, message: result.error.message });
-      const attendanceAction = ["class", "open", "close_arrival", "finish", "revoke_qr", "resolve_flag"].includes(action);
+      const attendanceAction = ["class", "open", "close_arrival", "finish", "revoke_qr", "recentre", "resolve_flag"].includes(action);
       return { ok: false, message: attendanceAction ? schoolActionErrorMessage(result.error) : result.error.code === "42501" ? "This record is unavailable or your access has changed." : result.error.code === "23505" ? "This record already exists. Check the course, email or matric number." : "We couldn’t save this change. Try again." };
     }
     const response = z.object({ id: z.uuid().optional(), message: z.string() }).safeParse(result.data);

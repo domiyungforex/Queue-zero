@@ -10,6 +10,8 @@ import { CustomDropdown } from "@/components/ui/custom-dropdown";
 import { DeleteConfirmButton } from "./delete-confirm-button";
 import { deleteClassSession, importRoster, manageSchool } from "@/lib/school/actions";
 import type { SchoolSnapshot } from "@/lib/school/contracts";
+import { captureBestLocationFix } from "@/lib/school/best-fix";
+import { geolocationFailureMessage } from "@/lib/school/location";
 
 export function SchoolForm({ action, title, children, submit = "Save", fields = {} }: { action: string; title?: string; children?: React.ReactNode; submit?: string; fields?: Record<string, string> }) {
   const [state, run, pending] = useActionState(manageSchool, { ok: false, message: "" });
@@ -75,28 +77,25 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
   const [geofenceRadius, setGeofenceRadius] = useState("200");
   const [pinAccuracy, setPinAccuracy] = useState<number | null>(null);
 
-  const handleCaptureCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      alert("Geolocation is not supported by your browser.");
-      return;
-    }
+  const handleCaptureCurrentLocation = async () => {
     setDetectingLocation(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLat(pos.coords.latitude.toFixed(6));
-        setLng(pos.coords.longitude.toFixed(6));
-        setPinAccuracy(Math.round(pos.coords.accuracy));
-        setDetectingLocation(false);
-      },
-      (err) => {
-        const denied = err.code === 1;
-        alert(denied
-          ? "Location permission was denied. Allow location for this site, then try again."
-          : `Could not get the current GPS reading: ${err.message}`);
-        setDetectingLocation(false);
-      },
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
-    );
+    try {
+      // Sample for the best fix, the same capture students use at check-in,
+      // instead of trusting the first, often drifting, single reading.
+      const fix = await captureBestLocationFix();
+      setLat(fix.latitude.toFixed(6));
+      setLng(fix.longitude.toFixed(6));
+      setPinAccuracy(Math.round(fix.accuracy));
+    } catch (err) {
+      const code = err && typeof err === "object" && "code" in err ? Number((err as GeolocationPositionError).code) : undefined;
+      if (code != null && Number.isFinite(code)) {
+        alert(geolocationFailureMessage(code));
+      } else {
+        alert(err instanceof Error ? err.message : "Could not get the current GPS reading. Try again.");
+      }
+    } finally {
+      setDetectingLocation(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -123,6 +122,7 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
       formData.set("location_lat", lat);
       formData.set("location_lng", lng);
       formData.set("geofence_radius_meters", geofenceRadius);
+      if (pinAccuracy != null) formData.set("location_accuracy_meters", String(pinAccuracy));
     }
 
     startTransition(async () => {
@@ -492,6 +492,64 @@ export function EnrollmentForm({ snapshot, courseId }: { snapshot: SchoolSnapsho
     </form>
   );
 }
+function RecentrePinControl({ session }: { session: SchoolSnapshot["classes"][number] }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [capturing, setCapturing] = useState(false);
+  const [message, setMessage] = useState("");
+  const [ok, setOk] = useState(false);
+
+  if (session.location_lat == null || session.location_lng == null) return null;
+
+  const recentre = () => {
+    setMessage("");
+    setCapturing(true);
+    captureBestLocationFix()
+      .then((fix) => {
+        const formData = new FormData();
+        formData.set("action", "recentre");
+        formData.set("class_id", session.id);
+        formData.set("location_lat", String(fix.latitude));
+        formData.set("location_lng", String(fix.longitude));
+        formData.set("location_accuracy_meters", String(Math.round(fix.accuracy)));
+        startTransition(async () => {
+          try {
+            const result = await manageSchool({ ok: false, message: "" }, formData);
+            setOk(result.ok);
+            setMessage(result.ok ? "Class location updated to this device's current position." : result.message || "Could not update the class location.");
+            if (result.ok) router.refresh();
+          } catch {
+            setOk(false);
+            setMessage("Could not update the class location. Check your connection and try again.");
+          } finally {
+            setCapturing(false);
+          }
+        });
+      })
+      .catch((err: unknown) => {
+        setCapturing(false);
+        setOk(false);
+        const code = err && typeof err === "object" && "code" in err ? Number((err as GeolocationPositionError).code) : undefined;
+        setMessage(code != null && Number.isFinite(code) ? geolocationFailureMessage(code) : err instanceof Error ? err.message : "Could not read this device's location. Try again.");
+      });
+  };
+
+  return (
+    <div>
+      <p>
+        Class location pin: {session.location_accuracy_meters != null
+          ? `captured with GPS accuracy of ±${Math.round(session.location_accuracy_meters)} m.`
+          : "its capture accuracy was not recorded when this session opened."}{" "}
+        If the pin is off, stand in the classroom and re-centre it so student check-ins are judged against the right place.
+      </p>
+      <button type="button" className="button-secondary" onClick={recentre} disabled={capturing || pending}>
+        {capturing || pending ? "Reading location..." : "Re-centre class location"}
+      </button>
+      {message && <FeedbackNotice ok={ok} message={message} />}
+    </div>
+  );
+}
+
 export function ClassControls({ session }: { session: SchoolSnapshot["classes"][number] }) {
   const [confirm, setConfirm] = useState(false);
   if (session.status === "COMPLETED") return <p role="status">This class has ended. The register is available to export.</p>;
@@ -511,6 +569,7 @@ export function ClassControls({ session }: { session: SchoolSnapshot["classes"][
                 <p>Students can no longer use the displayed QR after revocation.</p>
               </SchoolForm>
             )}
+            <RecentrePinControl session={session} />
             {confirm ? (
               <SchoolForm action="finish" title="Close this class?" submit="Close class" fields={{ class_id: session.id }}>
                 <p>This ends the class, records students who did not check in as absent, and keeps every existing attendance record.</p>

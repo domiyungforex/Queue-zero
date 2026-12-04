@@ -940,6 +940,7 @@ export type Database = {
                     "location_lat": number | null;
                     "location_lng": number | null;
                     "geofence_radius_meters": number | null;
+                    "location_accuracy_meters": number | null;
                 };
                 Insert: {
                     "arrival_open"?: boolean;
@@ -959,6 +960,7 @@ export type Database = {
                     "location_lat"?: number | null;
                     "location_lng"?: number | null;
                     "geofence_radius_meters"?: number | null;
+                    "location_accuracy_meters"?: number | null;
                 };
                 Update: {
                     "arrival_open"?: boolean;
@@ -978,6 +980,7 @@ export type Database = {
                     "location_lat"?: number | null;
                     "location_lng"?: number | null;
                     "geofence_radius_meters"?: number | null;
+                    "location_accuracy_meters"?: number | null;
                 };
                 Relationships: [
                     {
@@ -3414,6 +3417,17 @@ export type Database = {
                     "p_location_lat"?: number | null;
                     "p_location_lng"?: number | null;
                     "p_geofence_radius_meters"?: number | null;
+                    "p_location_accuracy_meters"?: number | null;
+                };
+                Returns: Json;
+            };
+            "school_recentre_class_location": {
+                Args: {
+                    "p_class_id": string;
+                    "p_location_accuracy_meters"?: number | null;
+                    "p_location_lat": number;
+                    "p_location_lng": number;
+                    "p_organization_id": string;
                 };
                 Returns: Json;
             };
