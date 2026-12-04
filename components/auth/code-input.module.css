@@ -1,0 +1,77 @@
+/* Six digit boxes for the email verification code, glassy OTP style.
+   The boxes sit on the frosted card the auth form shows for code steps,
+   so they use a translucent fill and the Turnmark palette only. */
+.row {
+  display: flex;
+  gap: 9px;
+  justify-content: center;
+  margin-top: 4px;
+  animation: otpPop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4) backwards;
+}
+
+@keyframes otpPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.box {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 56px;
+  height: 60px;
+  border: 1.5px solid #e8e0d2;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.82);
+  text-align: center;
+  font-size: 23px;
+  font-weight: 700;
+  color: var(--tm-near-black, #111318);
+  outline: 0;
+  caret-color: var(--tm-primary, #ff6b2b);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.box[data-filled="true"] {
+  background: #fff7f0;
+  border-color: #ecd9c3;
+}
+
+.box:focus {
+  border-color: var(--tm-primary, #ff6b2b);
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(255, 107, 43, 0.16);
+  transform: translateY(-2px);
+}
+
+.box:disabled {
+  opacity: 0.65;
+}
+
+.row[data-invalid="true"] .box {
+  border-color: #d92d4f;
+  background: #fff5f6;
+}
+
+.row[data-success="true"] .box {
+  border-color: var(--tm-success, #16855b);
+  background: #eafaf2;
+  color: var(--tm-success, #16855b);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    animation: none;
+  }
+  .box {
+    transition: none;
+  }
+  .box:focus {
+    transform: none;
+  }
+}
