@@ -4,6 +4,7 @@ import { useClerk, useSignIn, useSignUp } from "@clerk/nextjs";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { safeAuthReturn } from "@/lib/school-student/return-url";
+import { authErrorMessage } from "@/lib/auth/ui";
 import { publicEnv } from "@/lib/env";
 
 function OAuthCallbackContent() {
@@ -80,8 +81,10 @@ function OAuthCallbackContent() {
         // Any other unresolved state continues on the sign-in page rather
         // than leaving users on a blank callback page.
         continueAt("sign-in");
-      } catch {
-        setError("Google sign-in couldn't be completed. Please try again.");
+      } catch (cause) {
+        // Surface the real reason (a denied Google prompt, a failed
+        // transfer) instead of one fixed sentence for every failure.
+        setError(authErrorMessage(cause, "sign-in"));
         started.current = false;
       }
     })();

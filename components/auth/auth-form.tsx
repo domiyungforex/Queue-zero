@@ -74,9 +74,13 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     // first paint, matching how the Clerk signals settle on mount.
     const timer = window.setTimeout(() => {
       if (mode === "sign-up" && signUp.status === "missing_requirements") {
-        void routeMissingRequirements().catch(() => {
+        void routeMissingRequirements().catch((cause) => {
           setStep("start");
-          setError("That earlier sign-up attempt could not be finished. Create your account with the form below instead.");
+          // The only step in that route that can throw is sending the
+          // verification code, so surface its real reason (a rate limit
+          // reads very differently from a rejected address) instead of
+          // a blanket "could not be finished".
+          setError(authErrorMessage(cause, "resend"));
         });
       }
       if (mode === "sign-in" && (signIn.status === "needs_second_factor" || signIn.status === "needs_client_trust")) {
