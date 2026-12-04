@@ -1,8 +1,10 @@
 /*
- * Platform admin skin: light coral glass.
- * Warm cream shell, white frosted cards with large rounding and soft
- * shadows, a floating near-black icon rail, and one orange-to-coral
- * gradient reserved for primary actions and highlights.
+ * Platform admin skin v3: light soft cards, dark splash loader.
+ * Warm cream shell, one big frosted white panel holding the content,
+ * soft white cards with very large rounding, a floating near-black icon
+ * rail on desktop that becomes a floating dark pill bar on mobile, and
+ * one orange-to-coral gradient reserved for highlights. The loading
+ * state is the dark splash at the bottom of this file.
  */
 
 .shell {
@@ -22,7 +24,7 @@
   width: 78px;
   flex: 0 0 78px;
   background: #131418;
-  border-radius: 999px;
+  border-radius: 30px;
   padding: 16px 0 14px;
   position: sticky;
   top: 18px;
@@ -78,7 +80,7 @@
   position: relative;
   width: 46px;
   height: 46px;
-  border-radius: 50%;
+  border-radius: 16px;
   display: grid;
   place-items: center;
   color: #a7abb5;
@@ -133,29 +135,59 @@
   font-weight: 700;
 }
 
-/* Content column and top bar */
+/* Content column: one big frosted white panel on the cream shell */
 .content {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  background: rgba(255, 255, 255, 0.68);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: blur(16px) saturate(1.15);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 32px;
+  box-shadow: 0 34px 64px -34px rgba(166, 62, 32, 0.28), 0 4px 14px -8px rgba(17, 19, 24, 0.08);
+  padding: 12px 26px 0;
 }
 
 .topbar {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 6px 18px;
+  padding: 10px 6px 16px;
   max-width: 1240px;
   width: 100%;
+  border-bottom: 1px solid #f9efe6;
+}
+
+.topbarBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--tm-near-black, #111318);
+  white-space: nowrap;
+}
+
+.topbarMark {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--tm-primary-gradient, linear-gradient(135deg, #ff6b2b 0%, #ff4765 100%));
+  display: grid;
+  place-items: center;
+  color: #fff;
+  flex: 0 0 30px;
+  box-shadow: 0 8px 16px -8px rgba(255, 71, 101, 0.65);
 }
 
 .topbarTitle {
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
   color: #8a837e;
+  white-space: nowrap;
 }
 
 .topbarRight {
@@ -228,51 +260,59 @@
 }
 
 .card {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(243, 226, 216, 0.75);
-  border-radius: 22px;
-  padding: 20px 22px;
-  box-shadow: 0 16px 34px -20px rgba(166, 62, 32, 0.22), 0 3px 10px -6px rgba(17, 19, 24, 0.08);
+  border-radius: 26px;
+  padding: 22px 24px;
+  box-shadow: 0 18px 36px -22px rgba(166, 62, 32, 0.24), 0 3px 10px -6px rgba(17, 19, 24, 0.08);
   transition: transform 0.22s ease, box-shadow 0.22s ease;
 }
 
 .card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 22px 40px -20px rgba(166, 62, 32, 0.3), 0 6px 14px -6px rgba(17, 19, 24, 0.1);
+  box-shadow: 0 24px 42px -22px rgba(166, 62, 32, 0.32), 0 6px 14px -6px rgba(17, 19, 24, 0.1);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 16px;
 }
 
 .cardIcon {
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
   border-radius: 13px;
-  background: #fff0e6;
-  color: #f95d1e;
+  background: linear-gradient(135deg, #ffe7d4 0%, #ffd9e1 100%);
+  color: #f4502a;
   display: grid;
   place-items: center;
-  margin-bottom: 14px;
 }
 
 .cardLabel {
-  font-size: 13px;
-  font-weight: 600;
-  color: #5d5854;
-  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 650;
+  color: #2b2724;
+  margin: 0;
 }
 
 .cardValue {
-  font-size: 34px;
+  font-size: 44px;
   font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.01em;
-  margin: 0;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  margin: 6px 0 0;
 }
 
 /* Panels */
 .panel {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(243, 226, 216, 0.75);
-  border-radius: 24px;
-  padding: 24px 26px;
+  border-radius: 28px;
+  padding: 26px 28px;
   margin-bottom: 24px;
   box-shadow: 0 16px 34px -22px rgba(166, 62, 32, 0.2), 0 3px 10px -6px rgba(17, 19, 24, 0.07);
 }
@@ -638,7 +678,7 @@
 .bars {
   display: flex;
   gap: 6px;
-  height: 150px;
+  height: 172px;
   margin-top: 10px;
 }
 
@@ -662,8 +702,8 @@
 }
 
 .barTickets {
-  width: 58%;
-  max-width: 17px;
+  width: 62%;
+  max-width: 21px;
   min-height: 2px;
   border-radius: 99px;
   background: #f3d2c4;
@@ -675,8 +715,8 @@
 }
 
 .barOrgs {
-  width: 58%;
-  max-width: 17px;
+  width: 62%;
+  max-width: 21px;
   min-height: 2px;
   border-radius: 99px;
   background: #e9e0d9;
@@ -735,44 +775,122 @@
   overflow-wrap: anywhere;
 }
 
-/* Loading state */
-.loadingWrap {
+/* Primary metric rings */
+.ringWrap {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  margin-bottom: 14px;
+}
+
+.ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  display: block;
+}
+
+.ringTrack {
+  fill: none;
+  stroke: #f7e3d5;
+  stroke-width: 9;
+}
+
+.ringValue {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.ringText {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Loading state: the dark splash */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 72px 0;
-  color: #5d5854;
-  font-size: 15px;
+  justify-content: center;
+  gap: 26px;
+  background:
+    radial-gradient(480px 480px at 50% 44%, rgba(255, 84, 62, 0.32), transparent 68%),
+    var(--tm-near-black, #111318);
+  color: #fff;
 }
 
-.loadingMark {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
+.splashMark {
+  width: 104px;
+  height: 104px;
+  border-radius: 28px;
   background: var(--tm-primary-gradient, linear-gradient(135deg, #ff6b2b 0%, #ff4765 100%));
   display: grid;
   place-items: center;
   color: #fff;
-  box-shadow: 0 14px 26px -10px rgba(255, 71, 101, 0.6);
-  animation: adminPulse 1.4s ease-in-out infinite;
+  box-shadow: 0 30px 60px -18px rgba(255, 71, 101, 0.55);
 }
 
-@keyframes adminPulse {
-  0%,
+.splashWord {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
+  color: #fff;
+}
+
+.splashBar {
+  width: 168px;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  display: block;
+}
+
+.splashBarFill {
+  display: block;
+  height: 100%;
+  width: 42%;
+  border-radius: 99px;
+  background: var(--tm-primary-gradient, linear-gradient(90deg, #ff6b2b 0%, #ff4765 100%));
+  animation: splashSlide 1.3s ease-in-out infinite;
+}
+
+@keyframes splashSlide {
+  0% {
+    transform: translateX(-110%);
+  }
   100% {
-    transform: scale(1);
-    opacity: 1;
+    transform: translateX(400%);
   }
-  50% {
-    transform: scale(0.92);
-    opacity: 0.75;
-  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .loadingMark {
+  .splashBarFill {
     animation: none;
+    transform: translateX(70%);
   }
   .card,
   .navLink,
@@ -785,12 +903,16 @@
   }
 }
 
-/* Small screens: the rail becomes a horizontal top bar with pill nav */
+/* Small screens: brand row on top, nav becomes a floating dark pill bar */
 @media (max-width: 900px) {
   .shell {
     flex-direction: column;
     padding: 12px;
     gap: 12px;
+  }
+  .content {
+    border-radius: 26px;
+    padding: 6px 14px 0;
   }
   .sidebar {
     width: 100%;
@@ -798,41 +920,58 @@
     height: auto;
     position: static;
     flex-direction: row;
-    border-radius: 24px;
-    padding: 10px 14px;
+    align-items: center;
+    background: transparent;
+    border-radius: 0;
+    padding: 2px 4px 0;
     gap: 12px;
-    overflow-x: auto;
-    overflow-y: hidden;
+    overflow: visible;
+    box-shadow: none;
   }
   .brand {
     padding: 0;
   }
   .brandName {
     display: block;
+    color: var(--tm-near-black, #111318);
   }
   .nav {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    z-index: 70;
     flex-direction: row;
+    align-items: center;
     gap: 4px;
+    background: #131418;
+    border-radius: 999px;
+    padding: 8px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    box-shadow: 0 26px 46px -16px rgba(17, 19, 24, 0.55);
+  }
+  .nav::-webkit-scrollbar {
+    display: none;
   }
   .navLink {
-    width: auto;
-    height: 40px;
-    padding: 0 12px;
-    border-radius: 999px;
-    display: flex;
-    align-items: center;
-    gap: 7px;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    padding: 0;
+    border-radius: 15px;
+    display: grid;
   }
   .navLabel {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0;
-    overflow: visible;
-    clip: auto;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
     white-space: nowrap;
-    font-size: 13.5px;
-    font-weight: 600;
+    border: 0;
   }
   .avatar {
     margin-top: 0;
@@ -842,7 +981,10 @@
     display: none;
   }
   .main {
-    padding: 6px 2px 44px;
+    padding: 6px 2px 118px;
+  }
+  .cardValue {
+    font-size: 38px;
   }
   .grid2 {
     grid-template-columns: 1fr;
