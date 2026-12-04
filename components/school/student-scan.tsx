@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   UserCheck,
+  Inbox,
 } from "lucide-react";
 import {
   loadAttendanceDirectory,
@@ -23,6 +24,12 @@ import {
   registerForAttendanceSession,
   type ScanResult,
 } from "@/lib/school-student/actions";
+import { enqueueCheckIn, type OutboxEntry } from "@/lib/school-student/outbox";
+import {
+  attendanceOutbox,
+  notifyOutboxChanged,
+  runAttendanceSync,
+} from "@/lib/school-student/outbox-client";
 import { FaceCapture } from "./face-capture";
 import { DynamicCameraModal } from "./dynamic-camera-modal";
 import { FeedbackNotice } from "./feedback-notice";
@@ -126,6 +133,47 @@ export function StudentScan({
   const [submitting, setSubmitting] = useState(false);
   const [sessionRejected, setSessionRejected] = useState(false);
   const [result, setResult] = useState<ScanResult | null>(null);
+  // A check-in that is safely stored on this phone but has not reached the
+  // server yet. Showing it is a success state, not an error: the tap is
+  // recorded and the outbox will send it when a network returns.
+  const [queuedEntry, setQueuedEntry] = useState<OutboxEntry | null>(null);
+
+  // The student's own verified identity for this session, cached on the
+  // phone when the lookup succeeds online. If the page is reopened with no
+  // network (the service worker serves the cached page), the student goes
+  // straight to the selfie step instead of being stopped by the lookup.
+  const sessionCacheKey = `turnmark-attendance-session:${token}`;
+  const persistSessionCache = useCallback(
+    (student: { full_name: string; matric_number: string; programme?: string; level?: string }, matric: string) => {
+      try {
+        window.localStorage.setItem(sessionCacheKey, JSON.stringify({ verifiedStudent: student, matricNumber: matric }));
+      } catch {}
+    },
+    [sessionCacheKey],
+  );
+
+  // Set the moment the student starts typing or looks themselves up: a
+  // cached identity must never overwrite a fresher interaction.
+  const interactedRef = useRef(false);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      if (interactedRef.current) return;
+      try {
+        const raw = window.localStorage.getItem(sessionCacheKey);
+        if (!raw) return;
+        const saved = JSON.parse(raw) as {
+          verifiedStudent?: { full_name: string; matric_number: string; programme?: string; level?: string } | null;
+          matricNumber?: string;
+        };
+        if (!saved?.verifiedStudent) return;
+        setVerifiedStudent(saved.verifiedStudent);
+        setFullName(saved.verifiedStudent.full_name);
+        setMatricNumber(saved.matricNumber ?? saved.verifiedStudent.matric_number);
+      } catch {}
+    }, 0);
+    return () => clearTimeout(id);
+  }, [sessionCacheKey]);
 
   // Request location when required. Sampling watches briefly and keeps the
   // sharpest fix instead of judging the first drifting one, with a low-accuracy
@@ -208,6 +256,7 @@ export function StudentScan({
 
   // Verified mode lookup handler
   const handleLookup = async (inputMatric?: string) => {
+    interactedRef.current = true;
     const matric = (inputMatric ?? matricNumber).trim();
     if (!matric) {
       setLookupError("Enter your matriculation number.");
@@ -218,12 +267,14 @@ export function StudentScan({
     try {
       const res = await lookupVerifiedStudent(token, matric);
       if (res.ok && res.found) {
-        setVerifiedStudent({
+        const student = {
           full_name: res.full_name || "",
           matric_number: res.matric_number || matric,
           programme: res.programme || res.department,
           level: res.level,
-        });
+        };
+        setVerifiedStudent(student);
+        persistSessionCache(student, student.matric_number);
         setFullName(res.full_name || "");
         setSelfRegistration(false);
       } else if (res.selfRegistration) {
@@ -275,6 +326,7 @@ export function StudentScan({
       const registeredMatric = result.matricNumber || matricNumber.trim();
       setFullName(registeredName);
       setVerifiedStudent({ full_name: registeredName, matric_number: registeredMatric });
+      persistSessionCache({ full_name: registeredName, matric_number: registeredMatric }, registeredMatric);
       setFirstRegistration(true);
       setSelfRegistration(false);
       setLookupError("");
@@ -332,7 +384,126 @@ export function StudentScan({
     }
   };
 
-  // Submit attendance to backend
+  // Signed attendance token format is: base64url(payload).base64url(signature)
+  function parseTokenPayload(): { sessionId?: string; nonce?: string } {
+    try {
+      const payloadB64 = token.split(".")[0];
+      if (!payloadB64) return {};
+      const base64 = payloadB64.replace(/-/g, "+").replace(/_/g, "/");
+      const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+      const payload = JSON.parse(atob(padded)) as { session_id?: string; nonce?: string };
+      return { sessionId: payload.session_id, nonce: payload.nonce };
+    } catch {
+      return {};
+    }
+  }
+
+  // The direct submission path from before the outbox existed, kept as the
+  // fallback for the rare case where the on-device outbox itself is
+  // unavailable (device storage blocked): the student is never worse off.
+  const submitDirectly = async (sessionId: string, nonce: string): Promise<ScanResult | null> => {
+    const storageKey = `attendance-request:${token}`;
+    try {
+      requestId.current ??= sessionStorage.getItem(storageKey);
+    } catch {}
+    requestId.current ??= crypto.randomUUID();
+    try {
+      sessionStorage.setItem(storageKey, requestId.current);
+    } catch {}
+
+    const uploaded = await uploadPhoto(sessionId, nonce, capturedPhoto!);
+    if (!uploaded.ok) {
+      if (uploaded.terminal) setSessionRejected(true);
+      setLookupError(uploaded.error);
+      return null;
+    }
+
+    const hasFix = locationState.status === "verified" || locationState.status === "captured";
+    return recordAttendance({
+      token,
+      requestId: requestId.current,
+      fullName: verifiedStudent?.full_name || fullName,
+      matricNumber: verifiedStudent?.matric_number || matricNumber,
+      photo: uploaded.path,
+      latitude: hasFix ? locationState.latitude ?? null : null,
+      longitude: hasFix ? locationState.longitude ?? null : null,
+      accuracy: hasFix ? locationState.accuracy ?? null : null,
+      capturedAt: hasFix ? locationState.capturedAt ?? null : null,
+    });
+  };
+
+  const presentResult = (response: ScanResult) => {
+    const effectiveName = verifiedStudent?.full_name || fullName;
+    const effectiveMatric = verifiedStudent?.matric_number || matricNumber;
+    setResult(response);
+    setStep(3);
+    captureAnalytics(
+      response.ok
+        ? ANALYTICS_EVENTS.attendanceQrCheckinSucceeded
+        : ANALYTICS_EVENTS.attendanceQrCheckinFailed
+    );
+
+    if (response.ok) {
+      try {
+        const successData = {
+          course_code: response.course_code || classInfo.course_code,
+          course_title: classInfo.course_title,
+          organization_name: classInfo.organization_name,
+          full_name: response.full_name || effectiveName,
+          matric_number: response.matric_number || effectiveMatric,
+          status: response.status || "PRESENT",
+          recorded_at: response.recorded_at || new Date().toISOString(),
+          photo_url: capturedPhoto || (response.photo_url?.startsWith("data:") || response.photo_url?.startsWith("http") ? response.photo_url : null),
+          verification_mode: classInfo.verification_mode,
+          identity_status: response.identity_status,
+          location_status: response.location_status || null,
+          needs_review: Boolean(response.needs_review),
+        };
+        sessionStorage.setItem("turnmark_attendance_success", JSON.stringify(successData));
+
+        const query = new URLSearchParams();
+        if (successData.course_code) query.set("course", successData.course_code);
+        if (successData.course_title) query.set("title", successData.course_title);
+        if (successData.organization_name) query.set("org", successData.organization_name);
+        if (successData.full_name) query.set("name", successData.full_name);
+        if (successData.matric_number) query.set("matric", successData.matric_number);
+        if (successData.status) query.set("status", successData.status);
+        if (successData.recorded_at) query.set("time", successData.recorded_at);
+        if (successData.verification_mode) query.set("mode", successData.verification_mode);
+        if (successData.location_status) query.set("loc", successData.location_status);
+
+        router.push(`/attend/success?${query.toString()}`);
+      } catch {
+        // If navigation throws, fallback to inline success card
+      }
+    }
+  };
+
+  const resultFromEntry = (entry: OutboxEntry): ScanResult =>
+    entry.status === "REJECTED"
+      ? {
+          ok: false,
+          status: entry.resultStatus ?? "CLOSED",
+          message: entry.resultMessage ?? "Attendance could not be recorded.",
+        }
+      : {
+          ok: true,
+          status: entry.resultStatus ?? "PRESENT",
+          message: entry.resultMessage ?? "Attendance recorded.",
+          full_name: verifiedStudent?.full_name || fullName,
+          matric_number: verifiedStudent?.matric_number || matricNumber,
+          course_code: classInfo.course_code,
+          recorded_at: entry.recordedAt ?? entry.checkInCapturedAt,
+          photo_url: capturedPhoto,
+          location_status: entry.resultLocationStatus,
+          needs_review: entry.resultNeedsReview ?? false,
+        };
+
+  // Submit attendance. The completed check-in is written to the on-device
+  // outbox FIRST, with the tap moment as its capture time, and only then
+  // sent. Online, the send completes inside this same tap and the student
+  // sees the usual result. Offline, the student sees the recorded-on-phone
+  // confirmation and the outbox sends the check-in when a network returns.
   const handleFinalSubmit = async () => {
     if (submitting) return;
     if (!capturedPhoto) {
@@ -344,110 +515,72 @@ export function StudentScan({
       return;
     }
 
+    const { sessionId, nonce } = parseTokenPayload();
+    if (!sessionId || !nonce) {
+      setLookupError("Invalid attendance QR token. Please scan the classroom QR again.");
+      return;
+    }
+
     setSubmitting(true);
     setLookupError("");
 
+    // The capture moment is the tap itself, taken before any await: if the
+    // network is gone, this is the time the server will judge by.
+    const checkInCapturedAt = new Date().toISOString();
+    const hasFix = locationState.status === "verified" || locationState.status === "captured";
+
     try {
-      const storageKey = `attendance-request:${token}`;
+      let response: ScanResult | null = null;
       try {
-        requestId.current ??= sessionStorage.getItem(storageKey);
-      } catch {}
-      requestId.current ??= crypto.randomUUID();
-      try {
-        sessionStorage.setItem(storageKey, requestId.current);
-      } catch {}
-
-      const effectiveName = verifiedStudent?.full_name || fullName;
-      const effectiveMatric = verifiedStudent?.matric_number || matricNumber;
-
-      // Signed attendance token format is: base64url(payload).base64url(signature)
-      let sessionId: string | undefined;
-      let nonce: string | undefined;
-      try {
-        const payloadB64 = token.split(".")[0];
-        if (payloadB64) {
-          const base64 = payloadB64.replace(/-/g, "+").replace(/_/g, "/");
-          const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
-          const payload = JSON.parse(atob(padded)) as { session_id?: string; nonce?: string };
-          sessionId = payload.session_id;
-          nonce = payload.nonce;
+        const entry = await enqueueCheckIn(attendanceOutbox(), {
+          token,
+          sessionId,
+          nonce,
+          fullName: verifiedStudent?.full_name || fullName,
+          matricNumber: verifiedStudent?.matric_number || matricNumber,
+          photoDataUrl: capturedPhoto,
+          latitude: hasFix ? locationState.latitude ?? null : null,
+          longitude: hasFix ? locationState.longitude ?? null : null,
+          accuracy: hasFix ? locationState.accuracy ?? null : null,
+          locationCapturedAt: hasFix ? locationState.capturedAt ?? null : null,
+          checkInCapturedAt,
+          courseCode: classInfo.course_code,
+          courseTitle: classInfo.course_title,
+          organizationName: classInfo.organization_name,
+        });
+        notifyOutboxChanged();
+        await runAttendanceSync();
+        const stored = await attendanceOutbox().get(entry.id);
+        if (stored?.status === "REJECTED" && stored.resultStatus === "PHOTO_REJECTED") {
+          // The photo step refused this check-in outright (for example
+          // the session had closed). The student is standing here online,
+          // so show the reason on this form, exactly as the direct flow
+          // always did; the entry also stays in the outbox history below
+          // with the same reason.
+          setSessionRejected(true);
+          setLookupError(stored.resultMessage ?? "Photograph upload failed. Please retry.");
+          return;
+        }
+        if (stored?.status === "PENDING" && stored.lastPhotoError) {
+          // The server answered but could not take the photo right now
+          // (for example storage is unavailable). Tell the student the
+          // real reason here; the check-in stays queued on the phone and
+          // keeps retrying on its own.
+          setLookupError(stored.lastPhotoError);
+          return;
+        }
+        if (stored?.status === "SENT" || stored?.status === "REJECTED") {
+          response = resultFromEntry(stored);
+        } else {
+          setQueuedEntry(stored ?? entry);
+          setStep(3);
+          return;
         }
       } catch {
-        sessionId = undefined;
-        nonce = undefined;
+        response = await submitDirectly(sessionId, nonce);
+        if (!response) return;
       }
-
-      if (!sessionId || !nonce) {
-        setLookupError("Invalid attendance QR token. Please scan the classroom QR again.");
-        setSubmitting(false);
-        return;
-      }
-
-      const uploaded = await uploadPhoto(sessionId, nonce, capturedPhoto);
-      if (!uploaded.ok) {
-        if (uploaded.terminal) setSessionRejected(true);
-        setLookupError(uploaded.error);
-        setSubmitting(false);
-        return;
-      }
-      const photoToSubmit = uploaded.path;
-
-      const hasFix = locationState.status === "verified" || locationState.status === "captured";
-      const response = await recordAttendance({
-        token,
-        requestId: requestId.current,
-        fullName: effectiveName,
-        matricNumber: effectiveMatric,
-        photo: photoToSubmit,
-        latitude: hasFix ? locationState.latitude ?? null : null,
-        longitude: hasFix ? locationState.longitude ?? null : null,
-        accuracy: hasFix ? locationState.accuracy ?? null : null,
-        capturedAt: hasFix ? locationState.capturedAt ?? null : null,
-      });
-
-      setResult(response);
-      setStep(3);
-      captureAnalytics(
-        response.ok
-          ? ANALYTICS_EVENTS.attendanceQrCheckinSucceeded
-          : ANALYTICS_EVENTS.attendanceQrCheckinFailed
-      );
-
-      if (response.ok) {
-        try {
-          const successData = {
-            course_code: response.course_code || classInfo.course_code,
-            course_title: classInfo.course_title,
-            organization_name: classInfo.organization_name,
-            full_name: response.full_name || effectiveName,
-            matric_number: response.matric_number || effectiveMatric,
-            status: response.status || "PRESENT",
-            recorded_at: response.recorded_at || new Date().toISOString(),
-            photo_url: capturedPhoto || (response.photo_url?.startsWith("data:") || response.photo_url?.startsWith("http") ? response.photo_url : null),
-            verification_mode: classInfo.verification_mode,
-            identity_status: response.identity_status,
-            location_status: response.location_status || null,
-            needs_review: Boolean(response.needs_review),
-          };
-          sessionStorage.setItem("turnmark_attendance_success", JSON.stringify(successData));
-
-          const query = new URLSearchParams();
-          if (successData.course_code) query.set("course", successData.course_code);
-          if (successData.course_title) query.set("title", successData.course_title);
-          if (successData.organization_name) query.set("org", successData.organization_name);
-          if (successData.full_name) query.set("name", successData.full_name);
-          if (successData.matric_number) query.set("matric", successData.matric_number);
-          if (successData.status) query.set("status", successData.status);
-          if (successData.recorded_at) query.set("time", successData.recorded_at);
-          if (successData.verification_mode) query.set("mode", successData.verification_mode);
-          if (successData.location_status) query.set("loc", successData.location_status);
-
-          router.push(`/attend/success?${query.toString()}`);
-          return;
-        } catch {
-          // If navigation throws, fallback to inline success card
-        }
-      }
+      presentResult(response);
     } catch {
       setResult({
         ok: false,
@@ -460,6 +593,74 @@ export function StudentScan({
       setSubmitting(false);
     }
   };
+
+  const retryQueuedSend = async () => {
+    if (!queuedEntry || submitting) return;
+    setSubmitting(true);
+    try {
+      await runAttendanceSync();
+      const stored = await attendanceOutbox().get(queuedEntry.id);
+      if (stored?.status === "SENT" || stored?.status === "REJECTED") {
+        setQueuedEntry(null);
+        presentResult(resultFromEntry(stored));
+      } else if (stored) {
+        setQueuedEntry(stored);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Recorded-on-phone confirmation: the check-in is complete on this
+  // device and waiting in the outbox. This is a success state, not an
+  // error, and it is the screen the student can show the lecturer.
+  if (queuedEntry) {
+    return (
+      <section className={styles.successCard} aria-live="polite">
+        <div className={styles.successBadge}>
+          <Inbox size={28} aria-hidden="true" />
+        </div>
+        <p className={styles.successEyebrow}>RECORDED ON YOUR PHONE</p>
+        <h2 className={styles.successHeading}>Attendance recorded on your phone</h2>
+        <span className={styles.successSub}>
+          Your check-in for {classInfo.course_code} is saved on this phone with the time you tapped
+          submit. It will send itself when network returns, and your lecturer will see that true
+          time, labelled as captured offline. You do not need to mark again.
+        </span>
+
+        <dl className={styles.summaryList}>
+          <div>
+            <dt>Full Name</dt>
+            <dd>{queuedEntry.fullName}</dd>
+          </div>
+          <div>
+            <dt>Matric Number</dt>
+            <dd>{queuedEntry.matricNumber}</dd>
+          </div>
+          <div>
+            <dt>Course</dt>
+            <dd>{classInfo.course_code}</dd>
+          </div>
+          <div>
+            <dt>Time Captured</dt>
+            <dd>{safeFormatTime(queuedEntry.checkInCapturedAt)}</dd>
+          </div>
+        </dl>
+
+        <p className={styles.accountNotice}>
+          <ShieldCheck size={16} aria-hidden="true" />
+          If you close this page first, reopen Turnmark when you have network and it will send
+          then. Show this screen to your lecturer if they ask.
+        </p>
+
+        <div className={styles.actionRow}>
+          <button type="button" className={styles.primaryButton} disabled={submitting} onClick={retryQueuedSend}>
+            <RefreshCw size={16} /> {submitting ? "Sending…" : "Try sending now"}
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   // Success / Final Result Screen (STEP 3)
   if (result) {
@@ -655,6 +856,7 @@ export function StudentScan({
                       className={styles.textInput}
                       value={matricNumber}
                       onChange={(e) => {
+                        interactedRef.current = true;
                         setMatricNumber(e.target.value);
                         setVerifiedStudent(null);
                         setSelfRegistration(false);

@@ -38,6 +38,9 @@ export function buildRegister(data: SchoolSnapshot, classId: string) {
         department: deptObj?.name ?? "Unverified / Pending",
         level: student.level ?? "—",
         arrival: schoolTime(record.check_in_at),
+        captureNote: record.offline_captured
+          ? `Captured offline at ${schoolTime(record.checkin_captured_at ?? null)}`
+          : "",
         departure: schoolTime(record.check_out_at),
         duration:
           record.check_in_at && record.check_out_at
@@ -133,6 +136,9 @@ function buildStandardRow(
     department,
     level: student?.level ?? "—",
     arrival: schoolTime(record.check_in_at),
+    captureNote: record.offline_captured
+      ? `Captured offline at ${schoolTime(record.checkin_captured_at ?? null)}`
+      : "",
     departure: schoolTime(record.check_out_at),
     duration:
       record.check_in_at && record.check_out_at
@@ -166,6 +172,7 @@ function columns(row: Register["rows"][number]) {
     row.name,
     row.matric,
     row.arrival,
+    row.captureNote,
     row.departure,
     row.duration,
     row.status,
@@ -184,6 +191,7 @@ const columnNames = [
   "Student name",
   "Matric number",
   "Arrival (UTC)",
+  "Capture",
   "Departure (UTC)",
   "Duration",
   "Status",

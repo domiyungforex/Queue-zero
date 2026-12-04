@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ScanLine, ShieldCheck } from "lucide-react";
 import { z } from "zod";
 import { StudentScan } from "@/components/school/student-scan";
+import { OutboxPanel } from "@/components/school/outbox-panel";
 import { Brand } from "@/components/ui/brand";
 import { createJoinSupabaseClient } from "@/lib/db/join-server";
 import { attendanceSecret } from "@/lib/qr/secret";
@@ -201,6 +202,7 @@ export default async function AttendancePage({
             <StudentScan token={token!} classInfo={classInfo} />
           )}
         </article>
+        <OutboxPanel />
         <footer>
           No account or sign-in is required.
           {classInfo?.verification_mode === "VERIFIED"

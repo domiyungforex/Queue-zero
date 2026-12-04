@@ -1,5 +1,9 @@
-/* Cache only the generic offline page, never tickets, authentication or API data. */
-const CACHE = 'turnmark-shell-v3';
+/* Cache the generic offline page and attendance pages, never tickets,
+   authentication or API data. An attendance page holds only public class
+   details for one session, and each class QR is a distinct URL, so a copy
+   cached when the page was opened in class can be served back to the same
+   student when the network drops mid-check-in. */
+const CACHE = 'turnmark-shell-v4';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', event => {
@@ -12,6 +16,27 @@ self.addEventListener('activate', event => {
 });
 self.addEventListener('fetch', event => {
   if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
+  let url = null;
+  try { url = new URL(event.request.url); } catch { url = null; }
+  if (url && url.origin === self.location.origin && url.pathname.startsWith('/attend')) {
+    // Network first, so a live connection always gets the authoritative
+    // page. A successful copy is kept per full URL; when the network is
+    // gone, the copy from when the student opened the page in class is
+    // served instead of the generic offline page, so the check-in flow
+    // (and its on-device outbox) keeps working with zero network.
+    event.respondWith(fetch(event.request).then(response => {
+      if (response.ok) {
+        const copy = response.clone();
+        event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy)));
+      }
+      return response;
+    }).catch(async () =>
+      (await caches.match(event.request, { ignoreSearch: false })) ??
+      (await caches.match(OFFLINE)) ?? new Response('You are offline. Reconnect and reload to check your queue.', {
+        status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      })));
+    return;
+  }
   // Network first preserves redirects, normal navigation, and authoritative queue state.
   event.respondWith(fetch(event.request).catch(async () =>
     (await caches.match(OFFLINE)) ?? new Response('You are offline. Reconnect and reload to check your queue.', {

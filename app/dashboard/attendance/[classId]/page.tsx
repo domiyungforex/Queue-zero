@@ -195,7 +195,14 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
                     <th>{displayName}</th>
                     <td>{departmentName(data.students.find((student) => student.id === record.student_id)?.department_id)}</td>
                     <td>{displayMatric}</td>
-                    <td>{schoolTime(record.check_in_at)}</td>
+                    <td>
+                      {schoolTime(record.check_in_at)}
+                      {record.offline_captured ? (
+                        <span style={{ display: "block", fontSize: 11, color: "#8a5a00" }}>
+                          Recorded offline on the student&apos;s phone at {schoolTime(record.checkin_captured_at ?? null)}
+                        </span>
+                      ) : null}
+                    </td>
                     <td>{record.status.replaceAll("_", " ")}</td>
                     <td><AttendanceLocation record={record} /></td>
                     <td>{flagged ? "Needs review" : "—"}</td>
@@ -251,7 +258,14 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
                       <th>{student.full_name}</th>
                       <td>{departmentName(student.department_id)}</td>
                       <td>{student.matric_number}</td>
-                      <td>{schoolTime(row?.check_in_at ?? null)}</td>
+                      <td>
+                        {schoolTime(row?.check_in_at ?? null)}
+                        {row?.offline_captured ? (
+                          <span style={{ display: "block", fontSize: 11, color: "#8a5a00" }}>
+                            Recorded offline on the student&apos;s phone at {schoolTime(row.checkin_captured_at ?? null)}
+                          </span>
+                        ) : null}
+                      </td>
                       <td>{row?.status.replaceAll("_", " ") ?? "NOT PRESENT"}</td>
                       <td>
                         {flagged

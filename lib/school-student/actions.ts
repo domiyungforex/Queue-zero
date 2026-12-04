@@ -19,6 +19,9 @@ const resultSchema = z.object({
   course_code: z.string().nullable().optional(),
   recorded_at: z.string().nullable().optional(),
   needs_review: z.boolean().nullable().optional(),
+  offline_captured: z.boolean().nullable().optional(),
+  captured_at: z.string().nullable().optional(),
+  corrected_absence: z.boolean().nullable().optional(),
   photo_url: z.string().nullable().optional(),
   identity_status: z.string().nullable().optional(),
   location_verified: z.boolean().nullable().optional(),
@@ -202,10 +205,16 @@ export async function recordAttendance(input: unknown): Promise<ScanResult> {
   const parsed = attendanceScanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, status: "INVALID", message: "Enter your full name and matric number." };
   try {
-    const token = validateAttendanceToken(parsed.data.token, attendanceSecret());
+    // A check-in synced from the on-device outbox carries the moment it was
+    // captured. Its QR token may have expired by the time the phone finds a
+    // network, so the signature is still verified but the expiry is waived:
+    // the database judges the capture against the attendance window, and
+    // the idempotency request ID makes a replay return the original result.
+    const offline = Boolean(parsed.data.checkInCapturedAt);
+    const token = validateAttendanceToken(parsed.data.token, attendanceSecret(), { allowExpiredReplay: offline });
     const db = createJoinSupabaseClient();
     const [deviceHash, networkHash] = await Promise.all([attendanceDeviceHash(token.organization_id), attendanceNetworkHash(token.organization_id)]);
-    
+
     const photo = parsed.data.photo && !parsed.data.photo.startsWith("data:") ? parsed.data.photo : null;
     let attendRes = await db.rpc("school_attend_accountless", {
       p_organization_id: token.organization_id,
@@ -221,9 +230,31 @@ export async function recordAttendance(input: unknown): Promise<ScanResult> {
       p_location_lng: parsed.data.longitude ?? null,
       p_location_accuracy_meters: parsed.data.accuracy ?? null,
       p_location_captured_at: parsed.data.capturedAt ?? null,
+      // Sent only for outbox replays: an ordinary online submission keeps
+      // the exact call it has always made, and the parameter defaults to
+      // null in the database for callers that omit it.
+      ...(parsed.data.checkInCapturedAt
+        ? { p_checkin_captured_at: parsed.data.checkInCapturedAt }
+        : {}),
     });
 
     const sentLocation = parsed.data.latitude != null && parsed.data.longitude != null;
+    if (
+      attendRes.error &&
+      offline &&
+      (attendRes.error.code === "PGRST202" ||
+        (attendRes.error.message && attendRes.error.message.includes("schema cache")))
+    ) {
+      // The database predates capture-time judging, so this offline check-in
+      // cannot be accepted yet. Never fall back to a signature that would
+      // silently drop the capture time: report it as unavailable so the
+      // outbox keeps the entry safe on the phone and tries again later.
+      return {
+        ok: false,
+        status: "UNAVAILABLE",
+        message: "The attendance server cannot accept offline check-ins yet. This check-in stays saved on your phone.",
+      };
+    }
     if (
       attendRes.error &&
       !sentLocation &&

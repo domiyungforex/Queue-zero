@@ -418,10 +418,12 @@ export type Database = {
                 Row: {
                     "check_in_at": string | null;
                     "check_out_at": string | null;
+                    "checkin_captured_at": string | null;
                     "class_session_id": string;
                     "created_at": string;
                     "flag_reason": string | null;
                     "id": string;
+                    "offline_captured": boolean;
                     "organization_id": string;
                     "risk_flags": (string)[];
                     "status": Database["public"]['Enums']["attendance_status"];
@@ -440,10 +442,12 @@ export type Database = {
                 Insert: {
                     "check_in_at"?: string | null;
                     "check_out_at"?: string | null;
+                    "checkin_captured_at"?: string | null;
                     "class_session_id": string;
                     "created_at"?: string;
                     "flag_reason"?: string | null;
                     "id"?: string;
+                    "offline_captured"?: boolean;
                     "organization_id": string;
                     "risk_flags"?: (string)[];
                     "status": Database["public"]['Enums']["attendance_status"];
@@ -462,10 +466,12 @@ export type Database = {
                 Update: {
                     "check_in_at"?: string | null;
                     "check_out_at"?: string | null;
+                    "checkin_captured_at"?: string | null;
                     "class_session_id"?: string;
                     "created_at"?: string;
                     "flag_reason"?: string | null;
                     "id"?: string;
+                    "offline_captured"?: boolean;
                     "organization_id"?: string;
                     "risk_flags"?: (string)[];
                     "status"?: Database["public"]['Enums']["attendance_status"];
@@ -3393,6 +3399,7 @@ export type Database = {
                     "p_location_lng"?: number | null;
                     "p_location_accuracy_meters"?: number | null;
                     "p_location_captured_at"?: string | null;
+                    "p_checkin_captured_at"?: string | null;
                 };
                 Returns: Json;
             };

@@ -998,3 +998,137 @@
     max-width: 270px;
   }
 }
+
+/* Attendance outbox (offline check-ins waiting to send, and their history) */
+.outboxPanel {
+  margin-top: 20px;
+  background: #fff;
+  border: 1px solid #ffd9ca;
+  border-radius: 20px;
+  padding: 20px;
+  text-align: left;
+}
+
+.outboxHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.outboxHeader h2 {
+  font-size: 16px;
+  font-weight: 800;
+  color: #111318;
+  margin: 0;
+}
+
+.outboxSendButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #ffb59d;
+  background: #fff0e8;
+  color: #d94b14;
+  font-size: 12.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 7px 13px;
+  cursor: pointer;
+}
+
+.outboxSendButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.outboxNote {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #5a606e;
+}
+
+.outboxList {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.outboxItem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #f3e2d8;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.outboxItemMain {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  color: #5a606e;
+  min-width: 0;
+}
+
+.outboxItemMain strong {
+  color: #111318;
+  font-size: 13.5px;
+}
+
+.outboxReason {
+  color: #b3261e;
+}
+
+.outboxItemSide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.outboxChipPending,
+.outboxChipSent,
+.outboxChipRejected {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+
+.outboxChipPending {
+  background: #fff4e0;
+  color: #8a5a00;
+}
+
+.outboxChipSent {
+  background: #e5f6ec;
+  color: #14713c;
+}
+
+.outboxChipRejected {
+  background: #fdecea;
+  color: #b3261e;
+}
+
+.outboxDismiss {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: #f6f1ec;
+  color: #73788a;
+  cursor: pointer;
+}
