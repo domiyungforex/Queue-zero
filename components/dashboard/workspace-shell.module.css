@@ -288,11 +288,8 @@
   .identityCopy span { margin-top: 2px; color: #858087; font-size: 12px; text-transform: capitalize; }
   .headerSwitcher { min-width: 0; }
   .headerSwitcher label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .headerSwitcher form { display: flex !important; align-items: center; gap: 8px !important; width: 100% !important; min-width: 0 !important; }
-  .headerSwitcher form > div { display: flex; gap: 4px; }
-  .headerSwitcher form button[data-switch-submit] { min-height: 44px !important; border: 0 !important; border-radius: 12px !important; background: var(--dash-ink); color: #fff; }
-  .headerSwitcher form a { display: none !important; }
-  .headerSwitcher > form > p { display: none; }
+  .headerSwitcher > div { width: 100% !important; min-width: 0 !important; }
+  .headerSwitcher > div a { display: none !important; }
   .headerSwitcher > a { display: inline-flex; min-height: 40px; align-items: center; border: 1px solid #e8dfdb; border-radius: 10px; padding: 0 12px; color: #635e5a; font-size: 12px; text-decoration: none; }
   .account { display: flex; align-items: center; justify-self: end; gap: 8px; }
   .account a:first-of-type { display: none; }
