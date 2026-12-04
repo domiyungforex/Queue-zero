@@ -1,7 +1,7 @@
 import "server-only";
 import { createJoinSupabaseClient } from "@/lib/db/join-server";
 import { WebPushProvider } from "./provider";
-import { createPhoneAlertProvider, calledSmsMessage, PhoneAlertError, type PhoneAlertProvider } from "./phone";
+import { orgHasLiveGatewayDevice } from "./gateway";
 
 type Db = ReturnType<typeof createJoinSupabaseClient>;
 type Job = {
@@ -22,7 +22,7 @@ export async function deliverNotifications() {
   const pushJobs = claimed.filter((job) => job.channel === "web_push");
   const phoneJobs = claimed.filter((job) => job.channel === "sms");
   if (pushJobs.length && process.env.VAPID_PRIVATE_KEY) await deliverPushJobs(db, pushJobs);
-  if (phoneJobs.length) await deliverPhoneJobs(db, phoneJobs, createPhoneAlertProvider());
+  if (phoneJobs.length) await deliverPhoneJobs(db, phoneJobs);
   return { processed: claimed.length };
 }
 
@@ -46,19 +46,23 @@ async function deliverPushJobs(db: Db, jobs: Job[]) {
 }
 
 /**
- * SMS delivery through the Turnmark Gateway slot. Every outcome is written
- * back onto the notification row — sent with the gateway reference, skipped
- * with the reason, or failed with staff-safe wording. Nothing is ever
- * marked sent unless the gateway accepted it. Until the gateway connects,
- * createPhoneAlertProvider() returns null and every SMS job is recorded
- * honestly as skipped ("not configured").
+ * SMS triage for the Turnmark Gateway. The server never sends an SMS and
+ * never marks one sent: a paired phone polls for queued jobs, sends them
+ * through its own SIM and reports the real result back. This worker only
+ * decides what a claimed phone alert becomes:
+ *   - ticket no longer being served, or alert type is not a call: skipped.
+ *   - no phone number on the ticket: skipped, with the reason recorded.
+ *   - no live gateway phone paired for the organisation: skipped, with the
+ *     reason recorded (the console shows this honestly as "not sent").
+ *   - a live gateway phone exists: the row becomes "queued" and waits for
+ *     the phone to poll it. Nothing here marks it sent or failed.
  */
-async function deliverPhoneJobs(db: Db, jobs: Job[], provider: PhoneAlertProvider | null) {
+async function deliverPhoneJobs(db: Db, jobs: Job[]) {
   await Promise.all(jobs.map(async (job) => {
     const finish = (patch: Record<string, unknown>) =>
       db.from("notifications").update({ lease_token: null, lease_until: null, ...patch }).eq("id", job.id).eq("lease_token", job.lease_token!);
     const { data: t } = await db.from("tickets")
-      .select("phone,display_number,sequence_number,status,queues(name,service_name,businesses(name))")
+      .select("phone,display_number,sequence_number,status,queues(business_id,name,service_name,businesses(name))")
       .eq("id", job.ticket_id).single();
     if (!t || job.type !== "your_turn" || t.status !== "serving") {
       await finish({ status: "skipped", error_message: null });
@@ -68,20 +72,12 @@ async function deliverPhoneJobs(db: Db, jobs: Job[], provider: PhoneAlertProvide
       await finish({ status: "skipped", error_message: "No phone number on this ticket." });
       return;
     }
-    if (!provider) {
-      await finish({ status: "skipped", error_message: "Phone alerts are not configured on this deployment." });
+    const businessId = t.queues?.business_id;
+    const paired = businessId ? await orgHasLiveGatewayDevice(db, businessId) : false;
+    if (!paired) {
+      await finish({ status: "skipped", error_message: "No Turnmark Gateway phone is paired for this organisation." });
       return;
     }
-    try {
-      const outcome = await provider.sendSms(t.phone, calledSmsMessage(t.queues?.businesses?.name ?? "TuRnMaRk", t.display_number, t.queues?.service_name ?? "the service point"));
-      await finish({ status: "sent", sent_at: new Date().toISOString(), provider_reference: outcome.reference, error_message: null });
-    } catch (error) {
-      const reason = error instanceof PhoneAlertError ? error.safeMessage : "the messaging gateway could not be reached";
-      await finish({
-        status: job.attempts >= 5 ? "failed" : "pending",
-        error_message: `SMS failed: ${reason}.`,
-        next_attempt_at: backoff(job.attempts),
-      });
-    }
+    await finish({ status: "queued", error_message: null });
   }));
 }

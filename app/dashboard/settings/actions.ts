@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { requireBusinessManager,requireBusinessOwner } from "@/lib/business/membership";
 import { createUserSupabaseClient } from "@/lib/db/server";
+import { generatePairingCode, hashPairingCode } from "@/lib/notifications/gateway";
 export type FormResult={ok:boolean;message:string};
 const timezone=z.string().max(100).refine(v=>{try{new Intl.DateTimeFormat('en',{timeZone:v});return true}catch{return false}});
 const locationSchema=z.object({id:z.uuid(),name:z.string().trim().min(1).max(160),address:z.string().trim().min(1).max(500),timezone,active:z.boolean()});
@@ -53,4 +54,18 @@ export async function saveOrganizationMode(_previous:FormResult,form:FormData):P
  if(!mode.success)return {ok:false,message:'Choose how you will use TuRnMaRk.'};
  try{const db=await createUserSupabaseClient();const {error}=await db.rpc('set_organization_mode',{p_organization_id:membership.businessId,p_mode:mode.data});if(error)throw new Error();revalidatePath('/dashboard','layout');return {ok:true,message:'Workspace modules updated. Existing queues and records are preserved.'};}
  catch(error){unstable_rethrow(error);return {ok:false,message:'Could not update workspace modules. Please try again.'};}
+}
+
+export type GatewayPairingResult={ok:boolean;message:string;code?:string;expiresAt?:string};
+export async function issueGatewayPairingCode(_previous:GatewayPairingResult):Promise<GatewayPairingResult>{
+ const m=await requireBusinessManager();
+ const code=generatePairingCode();
+ try{const db=await createUserSupabaseClient();const {data,error}=await db.rpc('issue_gateway_pairing_code',{p_business_id:m.businessId,p_code_hash:hashPairingCode(code)});if(error||!data)return {ok:false,message:error?.code==='42501'?'You no longer have permission to pair a phone.':'Could not create a pairing code. Please try again.'};revalidatePath('/dashboard/settings');return {ok:true,message:'Pairing code created. Enter it in the Turnmark Gateway app, or let the phone scan the QR code.',code:`${code.slice(0,4)}-${code.slice(4)}`,expiresAt:data}}
+ catch(e){unstable_rethrow(e);return {ok:false,message:'Could not create a pairing code. Please try again.'}}
+}
+export async function revokeGatewayDevice(_previous:FormResult,form:FormData):Promise<FormResult>{
+ const m=await requireBusinessManager();const input=z.object({deviceId:z.string().min(1).max(100)}).safeParse({deviceId:form.get('deviceId')});
+ if(!input.success)return {ok:false,message:'Choose a device to revoke.'};
+ try{const db=await createUserSupabaseClient();const {error}=await db.rpc('revoke_gateway_device',{p_business_id:m.businessId,p_device_id:input.data.deviceId});if(error)return {ok:false,message:error.code==='42501'?'You no longer have permission to change gateway devices.':'Could not revoke this device. Please try again.'};revalidatePath('/dashboard/settings');return {ok:true,message:'Device revoked. Its credentials stop working immediately, and any job it was holding returns to the queue.'}}
+ catch(e){unstable_rethrow(e);return {ok:false,message:'Could not revoke this device. Please try again.'}}
 }
