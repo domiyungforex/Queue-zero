@@ -74,7 +74,7 @@
 .callChannels{list-style:none;margin:0;padding:4px 0;display:grid;gap:9px;font-size:12px;font-weight:650;color:#333947}
 .callChannels li{display:flex;align-items:center;gap:8px}
 .callChannels svg{color:#ff6b2b;flex-shrink:0}
-.flashPhone{display:inline-block;width:13px;height:20px;border:2px solid #111318;border-radius:4px;animation:demoShake .5s ease-in-out infinite}
+.flashPhone{display:inline-flex;vertical-align:-2px;margin-left:2px;color:#111318;animation:demoShake .5s ease-in-out infinite}
 
 .servedScene,.attendanceScene,.assignmentScene{width:100%;max-width:340px}
 .sceneLabel{display:flex;gap:8px;align-items:center;margin:0 0 14px;font-size:11px;font-weight:850;letter-spacing:.06em;color:#4b506d}

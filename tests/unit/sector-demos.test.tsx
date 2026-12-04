@@ -56,6 +56,14 @@ describe("SectorDemos", () => {
     expect(screen.getByText("NOW SERVING")).toBeTruthy();
   });
 
+  it("renders the flashing phone as an icon, not an empty box", () => {
+    render(<SectorDemos />);
+    fireEvent.click(screen.getByRole("button", { name: "Step 5: The call reaches everyone" }));
+    const item = screen.getByText((_, el) => el?.tagName === "LI" && !!el.textContent?.includes("The small phone flashes"));
+    expect(item.querySelectorAll("svg").length).toBeGreaterThanOrEqual(2);
+    expect(item.querySelector("span:empty")).toBeNull();
+  });
+
   it("autoplays through beats and stops when paused", () => {
     vi.useFakeTimers();
     render(<SectorDemos />);

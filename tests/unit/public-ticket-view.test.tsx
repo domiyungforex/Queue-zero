@@ -20,6 +20,15 @@ it.each(["serving", "completed", "no_show", "cancelled"] as const)("renders %s w
   if (status === "serving") { expect(screen.getByRole("heading", { name: "It’s your turn" })).toBeTruthy(); expect(screen.getByText("Now serving")).toBeTruthy(); }
   else expect(screen.getByRole("link", { name: "View queue" }).getAttribute("href")).toBe(`/q/${fixture.queue_slug}`);
 });
+it.each(["waiting", "serving"] as const)("keeps the private link warning while %s", (status) => {
+  render(<PublicTicketView ticket={{ ...fixture, status, people_ahead: null, estimated_wait_seconds: null }} cancelAction={vi.fn()} />);
+  expect(screen.getByText(/leave the queue while you’re waiting/)).toBeTruthy();
+});
+it.each(["completed", "no_show", "cancelled"] as const)("shows closed ticket link copy once %s", (status) => {
+  render(<PublicTicketView ticket={{ ...fixture, status, people_ahead: null, estimated_wait_seconds: null }} cancelAction={vi.fn()} />);
+  expect(screen.getByText(/nothing on it can be changed/)).toBeTruthy();
+  expect(screen.queryByText(/leave the queue while you’re waiting/)).toBeNull();
+});
 it("clarifies zero ahead while another customer is serving", () => {
   render(<PublicTicketView ticket={{ ...fixture, people_ahead: 0, estimated_wait_seconds: 0 }} cancelAction={vi.fn()} />);
   expect(screen.getByText("After the current customer")).toBeTruthy(); expect(screen.getByText(/Wait for staff to call/)).toBeTruthy();
