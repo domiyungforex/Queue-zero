@@ -20,7 +20,7 @@ export async function deliverNotifications() {
   if (error || !jobs) return { processed: 0 };
   const claimed = jobs as unknown as Job[];
   const pushJobs = claimed.filter((job) => job.channel === "web_push");
-  const phoneJobs = claimed.filter((job) => job.channel === "sms" || job.channel === "flash_call");
+  const phoneJobs = claimed.filter((job) => job.channel === "sms");
   if (pushJobs.length && process.env.VAPID_PRIVATE_KEY) await deliverPushJobs(db, pushJobs);
   if (phoneJobs.length) await deliverPhoneJobs(db, phoneJobs, createPhoneAlertProvider());
   return { processed: claimed.length };
@@ -44,14 +44,15 @@ async function deliverPushJobs(db: Db, jobs: Job[]) {
 }
 
 /**
- * SMS / flash-call delivery. Every outcome is written back onto the
- * notification row — sent with the provider reference, skipped with the
- * reason, or failed with staff-safe wording. Nothing is ever marked sent
- * unless the provider accepted it.
+ * SMS delivery through the Turnmark Gateway slot. Every outcome is written
+ * back onto the notification row — sent with the gateway reference, skipped
+ * with the reason, or failed with staff-safe wording. Nothing is ever
+ * marked sent unless the gateway accepted it. Until the gateway connects,
+ * createPhoneAlertProvider() returns null and every SMS job is recorded
+ * honestly as skipped ("not configured").
  */
 async function deliverPhoneJobs(db: Db, jobs: Job[], provider: PhoneAlertProvider | null) {
   await Promise.all(jobs.map(async (job) => {
-    const label = job.channel === "sms" ? "SMS" : "Flash call";
     const finish = (patch: Record<string, unknown>) =>
       db.from("notifications").update({ lease_token: null, lease_until: null, ...patch }).eq("id", job.id).eq("lease_token", job.lease_token!);
     const { data: t } = await db.from("tickets")
@@ -70,15 +71,13 @@ async function deliverPhoneJobs(db: Db, jobs: Job[], provider: PhoneAlertProvide
       return;
     }
     try {
-      const outcome = job.channel === "sms"
-        ? await provider.sendSms(t.phone, calledSmsMessage(t.queues?.businesses?.name ?? "TuRnMaRk", t.display_number, t.queues?.service_name ?? "the service point"))
-        : await provider.sendFlashCall(t.phone, String(t.sequence_number));
+      const outcome = await provider.sendSms(t.phone, calledSmsMessage(t.queues?.businesses?.name ?? "TuRnMaRk", t.display_number, t.queues?.service_name ?? "the service point"));
       await finish({ status: "sent", sent_at: new Date().toISOString(), provider_reference: outcome.reference, error_message: null });
     } catch (error) {
-      const reason = error instanceof PhoneAlertError ? error.safeMessage : "the messaging provider could not be reached";
+      const reason = error instanceof PhoneAlertError ? error.safeMessage : "the messaging gateway could not be reached";
       await finish({
         status: job.attempts >= 5 ? "failed" : "pending",
-        error_message: `${label} failed: ${reason}.`,
+        error_message: `SMS failed: ${reason}.`,
         next_attempt_at: backoff(job.attempts),
       });
     }

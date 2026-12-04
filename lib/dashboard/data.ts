@@ -47,7 +47,7 @@ export const getDashboardLocations = cache(async () => {
 export const getBusinessDetails = cache(async () => {
   const membership = await requireBusinessOwner();
   const db = await createUserSupabaseClient();
-  const { data, error } = await db.from("businesses").select("name,industry,country_code,timezone,subscription_tier,sms_on_call,flash_on_call")
+  const { data, error } = await db.from("businesses").select("name,industry,country_code,timezone,subscription_tier,sms_on_call")
     .eq("id", membership.businessId).single();
   if (error || !data) throw new Error("We couldn’t load business details. Please try again.");
   return data;

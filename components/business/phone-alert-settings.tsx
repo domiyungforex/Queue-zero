@@ -4,23 +4,22 @@ import { savePhoneAlerts, type FormResult } from "@/app/dashboard/settings/actio
 
 const initial: FormResult = { ok: false, message: "" };
 
-/** Org-level phone alert toggles: a branch controls its own messaging cost. */
-export function PhoneAlertSettingsForm({ smsOnCall, flashOnCall, configured }: {
+/**
+ * Org-level phone alert toggle. Alerts will be sent through Turnmark's own
+ * gateway (in development); until it connects, nothing is sent and the
+ * console says so honestly on every called ticket.
+ */
+export function PhoneAlertSettingsForm({ smsOnCall, configured }: {
   smsOnCall: boolean;
-  flashOnCall: boolean;
   configured: boolean;
 }) {
   const [state, action, pending] = useActionState(savePhoneAlerts, initial);
   return <form action={action} className="settings-form-stack">
-    <p>When staff call a customer who gave a phone number, TuRnMaRk can alert their phone automatically — including feature phones.</p>
-    {!configured && <p role="status" className="notice warning">Phone alerts are not configured on this deployment yet. You can save these choices now; alerts start working once the messaging provider is connected.</p>}
+    <p>Customers with a smartphone are alerted free on their ticket page the moment they are called — it rings, vibrates and flashes there. For customers on any phone, including button phones, Turnmark is building its own SMS gateway.</p>
+    {!configured && <p role="status" className="notice warning">SMS alerts are not connected yet — the Turnmark Gateway is still in development. You can save your choice now; SMS alerts start working once the gateway connects, and the queue console will keep showing &ldquo;not sent&rdquo; until then.</p>}
     <label className="walk-in-check">
       <input type="checkbox" name="smsOnCall" defaultChecked={smsOnCall} />
-      <span>SMS when called <small>The customer receives a text: it is your turn, with their number and where to go. On by default.</small></span>
-    </label>
-    <label className="walk-in-check">
-      <input type="checkbox" name="flashOnCall" defaultChecked={flashOnCall} />
-      <span>Flash call when called <small>The customer’s phone rings briefly as a missed-call alert. Placed through the provider’s voice call service, so each flash is billed as a voice call. Off by default.</small></span>
+      <span>Phone alerts (SMS) <small>When staff call a customer who gave a phone number, send them a text: it is your turn, with their number and where to go. Off until the Turnmark Gateway connects.</small></span>
     </label>
     {state.message && <p role={state.ok ? "status" : "alert"} className={state.ok ? "notice success" : "notice warning"}>{state.message}</p>}
     <button type="submit" className="button-primary" disabled={pending}>{pending ? "Saving…" : "Save phone alert settings"}</button>
