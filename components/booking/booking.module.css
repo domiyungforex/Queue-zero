@@ -91,7 +91,7 @@
 
 .stepNumberActive {
   background: linear-gradient(135deg, #ff6b2b 0%, #ff4765 100%);
-  color: #ffffff;
+  color: #111318;
   box-shadow: 0 3px 8px rgba(255, 107, 43, 0.35);
 }
 
@@ -163,13 +163,13 @@
 .dateTileSelected {
   border-color: #ff6b2b;
   background: linear-gradient(135deg, #ff6b2b 0%, #ff4765 100%);
-  color: #ffffff;
+  color: #111318;
   box-shadow: 0 4px 14px rgba(255, 107, 43, 0.3);
 }
 
 .dateTileSelected .dateDay,
 .dateTileSelected .dateLabel {
-  color: #ffffff;
+  color: #111318;
 }
 
 .dateTile:disabled {
@@ -249,10 +249,6 @@
   color: #dc2626;
 }
 
-.slotCapPast {
-  color: #73788a;
-}
-
 /* Form Fields */
 .formGroup {
   display: flex;
@@ -328,7 +324,7 @@
   gap: 8px;
   border: 0;
   border-radius: 12px;
-  color: #ffffff;
+  color: #111318;
   background: linear-gradient(135deg, #ff6b2b 0%, #ff4765 100%);
   box-shadow: 0 6px 18px rgba(255, 107, 43, 0.32);
   font-size: 15px;
@@ -451,9 +447,9 @@
 }
 .cardHeader{background:#f7faf4;border-bottom-color:#e3ebe4}
 .badge,.ticketBadge{color:#d94b14;background:#fff0e8;border-color:#d5e3c8}
-.stepNumberActive,.dateTileSelected,.slotButtonSelected,.primaryButton{background:#ff6b2b;color:#fff;box-shadow:none;border-color:#ff6b2b}
+.stepNumberActive,.dateTileSelected,.slotButtonSelected,.primaryButton{background:#ff6b2b;color:#111318;box-shadow:none;border-color:#ff6b2b}
 .primaryButton:hover:not(:disabled){background:#e25516;box-shadow:none}
-.dateTileSelected .dateDay,.dateTileSelected .dateLabel,.slotButtonSelected{color:#f4f7f2}
+.dateTileSelected .dateDay,.dateTileSelected .dateLabel,.slotButtonSelected{color:#111318}
 .ticketCard{border-color:#111318;background:#fff;box-shadow:none}
 .input:focus{border-color:#111318;box-shadow:0 0 0 4px rgba(17,19,24,.12)}
 .dateScroll,.slotGrid{max-width:100%}
