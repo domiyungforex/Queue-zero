@@ -79,7 +79,7 @@ export function AddWalkIn({ queueId, queueStatus, onAdded }: {
       <label className="walk-in-field">First name <span>(optional — blank means number only)</span>
         <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoComplete="off" placeholder="e.g. Mama Ngozi" />
       </label>
-      <label className="walk-in-field">Phone number <span>(optional — for an SMS or flash call when called)</span>
+      <label className="walk-in-field">Phone number <span>(optional — for an SMS when called)</span>
         <input value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={32} inputMode="tel" autoComplete="off" placeholder="+2348012345678" />
       </label>
       <label className="walk-in-check">

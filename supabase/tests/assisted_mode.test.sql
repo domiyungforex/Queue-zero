@@ -21,8 +21,7 @@ select ok((select relrowsecurity and relforcerowsecurity from pg_class where oid
 select ok(not has_function_privilege('anon','add_walk_in_ticket(uuid,uuid,text,text,boolean)','EXECUTE'),'anonymous walk-in add denied');
 select ok(not has_function_privilege('service_role','add_walk_in_ticket(uuid,uuid,text,text,boolean)','EXECUTE'),'service-role bypass not used for walk-ins');
 select ok(has_function_privilege('authenticated','add_walk_in_ticket(uuid,uuid,text,text,boolean)','EXECUTE'),'authenticated walk-in add available with internal authorization');
-select is((select sms_on_call from businesses where owner_user_id='assist_owner'),true,'SMS on call defaults on');
-select is((select flash_on_call from businesses where owner_user_id='assist_owner'),false,'flash call defaults off');
+select is((select sms_on_call from businesses where owner_user_id='assist_owner'),false,'SMS on call defaults off until the Turnmark Gateway connects');
 
 -- Authorization: unassigned staff and foreign users cannot add walk-ins.
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"assist_unassigned"}',true);
@@ -57,30 +56,28 @@ select is((select source from tickets where display_number='A003' and queue_id='
 -- Fairness: Call Next serves the earliest arrival regardless of source.
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"assist_owner"}',true);
 select is((select display_number from call_next_ticket('e0000000-0000-4000-8000-000000000001','e4000000-0000-4000-8000-000000000011')),'A001','the first walk-in is called before later arrivals');
-select is((select count(*) from notifications where ticket_id=(select id from tickets where display_number='A001' and queue_id='e0000000-0000-4000-8000-000000000001') and channel in ('sms','flash_call')),0::bigint,'no phone alerts for a ticket without a phone');
+select is((select count(*) from notifications where ticket_id=(select id from tickets where display_number='A001' and queue_id='e0000000-0000-4000-8000-000000000001') and channel='sms'),0::bigint,'no phone alerts for a ticket without a phone');
 select operate_ticket('e0000000-0000-4000-8000-000000000001',(select id from tickets where display_number='A001' and queue_id='e0000000-0000-4000-8000-000000000001'),'complete','e4000000-0000-4000-8000-000000000012');
 
--- Calling the walk-in with a phone queues an SMS (default on) and no flash (default off).
+-- Phone alerts default OFF (they wait for the Turnmark Gateway), so calling the walk-in with a phone queues nothing yet.
 select is((select display_number from call_next_ticket('e0000000-0000-4000-8000-000000000001','e4000000-0000-4000-8000-000000000013')),'A002','the assisted walk-in is called in order');
-select is((select count(*) from notifications where ticket_id=(select id from tickets where display_number='A002' and queue_id='e0000000-0000-4000-8000-000000000001') and channel='sms' and type='your_turn'),1::bigint,'SMS alert queued on call');
-select is((select count(*) from notifications where ticket_id=(select id from tickets where display_number='A002' and queue_id='e0000000-0000-4000-8000-000000000001') and channel='flash_call'),0::bigint,'no flash call while the toggle is off');
+select is((select count(*) from notifications where ticket_id=(select id from tickets where display_number='A002' and queue_id='e0000000-0000-4000-8000-000000000001') and channel='sms' and type='your_turn'),0::bigint,'no SMS queued while phone alerts are off');
 
--- Turning flash on makes a recall queue a flash call as well.
-select save_phone_alert_settings((select id from businesses where owner_user_id='assist_owner'),true,true);
+-- Turning phone alerts on makes a recall queue an SMS.
+select save_phone_alert_settings((select id from businesses where owner_user_id='assist_owner'),true);
 select operate_ticket('e0000000-0000-4000-8000-000000000001',(select id from tickets where display_number='A002' and queue_id='e0000000-0000-4000-8000-000000000001'),'recall','e4000000-0000-4000-8000-000000000014');
-select is((select count(*) from notifications where ticket_id=(select id from tickets where display_number='A002' and queue_id='e0000000-0000-4000-8000-000000000001') and channel='flash_call' and type='your_turn'),1::bigint,'flash call queued once the toggle is on');
+select is((select count(*) from notifications where ticket_id=(select id from tickets where display_number='A002' and queue_id='e0000000-0000-4000-8000-000000000001') and channel='sms' and type='your_turn'),1::bigint,'SMS alert queued once phone alerts are on');
 select operate_ticket('e0000000-0000-4000-8000-000000000001',(select id from tickets where display_number='A002' and queue_id='e0000000-0000-4000-8000-000000000001'),'complete','e4000000-0000-4000-8000-000000000015');
 
--- With SMS off, a called walk-in with a phone queues flash only.
-select save_phone_alert_settings((select id from businesses where owner_user_id='assist_owner'),false,true);
+-- With phone alerts off again, a called walk-in with a phone queues nothing.
+select save_phone_alert_settings((select id from businesses where owner_user_id='assist_owner'),false);
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"assist_staff"}',true);
 select is((select display_number from add_walk_in_ticket('e0000000-0000-4000-8000-000000000001','e4000000-0000-4000-8000-000000000004',null,'+2348099999999',false)),'A004','third walk-in added');
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"assist_owner"}',true);
 select is((select display_number from call_next_ticket('e0000000-0000-4000-8000-000000000001','e4000000-0000-4000-8000-000000000016')),'A003','self-serve ticket keeps its place ahead of the later walk-in');
 select operate_ticket('e0000000-0000-4000-8000-000000000001',(select id from tickets where display_number='A003' and queue_id='e0000000-0000-4000-8000-000000000001'),'complete','e4000000-0000-4000-8000-000000000017');
 select is((select display_number from call_next_ticket('e0000000-0000-4000-8000-000000000001','e4000000-0000-4000-8000-000000000018')),'A004','last walk-in called');
-select is((select count(*) from notifications where ticket_id=(select id from tickets where display_number='A004' and queue_id='e0000000-0000-4000-8000-000000000001') and channel='sms'),0::bigint,'no SMS while the SMS toggle is off');
-select is((select count(*) from notifications where ticket_id=(select id from tickets where display_number='A004' and queue_id='e0000000-0000-4000-8000-000000000001') and channel='flash_call'),1::bigint,'flash call still queued with SMS off');
+select is((select count(*) from notifications where ticket_id=(select id from tickets where display_number='A004' and queue_id='e0000000-0000-4000-8000-000000000001') and channel='sms'),0::bigint,'no SMS while phone alerts are off');
 
 -- Console and metrics expose the split without exposing internals publicly.
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"assist_staff"}',true);

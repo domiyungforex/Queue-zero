@@ -3,18 +3,19 @@
 -- 1. tickets gain a source ('self_serve' | 'assisted'), a staff-only
 --    assistance_priority marker, and a nullable customer_name so a walk-in
 --    can be number-only. Existing rows default to 'self_serve'.
--- 2. businesses gain the org-level phone alert toggles (SMS on by default,
---    flash call off by default).
+-- 2. businesses gain the org-level phone alert toggle (SMS when called),
+--    OFF by default: phone alerts are delivered by Turnmark's own gateway,
+--    which is not connected yet, so nothing can send until it is.
 -- 3. add_walk_in_ticket mirrors join_public_queue's locking, numbering,
 --    capacity and schedule checks, authorized for queue staff instead of the
 --    public, and is idempotent on p_request_id via queue_walk_in_requests.
 -- 4. On 'called'/'recalled' ticket events, tickets carrying a phone number
---    also queue SMS / flash-call notifications per the business toggles.
---    Delivery happens in the existing outbox worker; nothing is sent inline.
+--    also queue an SMS notification when the business toggle is on.
+--    Delivery happens in the existing outbox worker; nothing is sent inline,
+--    and until the gateway connects the worker records each SMS honestly
+--    as skipped ("not configured").
 -- 5. get_queue_console and business_metrics expose the new fields, and
 --    get_public_display adds the queue's service_name for announcements.
-
-alter type public.notification_channel add value if not exists 'flash_call';
 
 begin;
 
@@ -36,8 +37,7 @@ alter table public.tickets add constraint tickets_customer_name_check
 create index tickets_source_joined on public.tickets (queue_id, source, joined_at);
 
 alter table public.businesses
-  add column sms_on_call boolean not null default true,
-  add column flash_on_call boolean not null default false;
+  add column sms_on_call boolean not null default false;
 
 create table public.queue_walk_in_requests (
   id uuid primary key,
@@ -156,7 +156,7 @@ revoke all on function public.add_walk_in_ticket(uuid, uuid, text, text, boolean
 grant execute on function public.add_walk_in_ticket(uuid, uuid, text, text, boolean) to authenticated;
 
 create function public.save_phone_alert_settings(
-  p_business_id uuid, p_sms_on_call boolean, p_flash_on_call boolean
+  p_business_id uuid, p_sms_on_call boolean
 ) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -164,21 +164,21 @@ begin
     or private.business_role_for(p_business_id) = 'staff' then
     raise exception 'Manager required' using errcode = '42501';
   end if;
-  if p_sms_on_call is null or p_flash_on_call is null then
+  if p_sms_on_call is null then
     raise exception 'Invalid phone alert settings' using errcode = '22023';
   end if;
   update public.businesses
-    set sms_on_call = p_sms_on_call, flash_on_call = p_flash_on_call
+    set sms_on_call = p_sms_on_call
     where id = p_business_id;
   insert into public.business_events (business_id, type, actor_user_id, metadata)
     values (p_business_id, 'phone_alert_settings_saved', private.current_clerk_user_id(),
-      jsonb_build_object('sms_on_call', p_sms_on_call, 'flash_on_call', p_flash_on_call));
+      jsonb_build_object('sms_on_call', p_sms_on_call));
 end $$;
-revoke all on function public.save_phone_alert_settings(uuid, boolean, boolean) from public, anon, authenticated, service_role;
-grant execute on function public.save_phone_alert_settings(uuid, boolean, boolean) to authenticated;
+revoke all on function public.save_phone_alert_settings(uuid, boolean) from public, anon, authenticated, service_role;
+grant execute on function public.save_phone_alert_settings(uuid, boolean) to authenticated;
 
--- Called/recalled events now also queue phone alerts for tickets that carry
--- a phone number, honouring the business toggles at call time.
+-- Called/recalled events now also queue an SMS alert for tickets that carry
+-- a phone number, honouring the business toggle at call time.
 create or replace function private.ticket_event_notifications() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare t public.tickets; b record;
@@ -188,16 +188,12 @@ begin
       values (new.ticket_id, 'web_push', 'your_turn', new.id::text || ':called') on conflict do nothing;
     select * into t from public.tickets where id = new.ticket_id;
     if t.phone is not null then
-      select bs.sms_on_call, bs.flash_on_call into b
+      select bs.sms_on_call into b
         from public.queues q join public.businesses bs on bs.id = q.business_id
         where q.id = new.queue_id;
       if b.sms_on_call then
         insert into public.notifications (ticket_id, channel, type, deduplication_key)
           values (new.ticket_id, 'sms', 'your_turn', new.id::text || ':sms') on conflict do nothing;
-      end if;
-      if b.flash_on_call then
-        insert into public.notifications (ticket_id, channel, type, deduplication_key)
-          values (new.ticket_id, 'flash_call', 'your_turn', new.id::text || ':flash') on conflict do nothing;
       end if;
     end if;
     perform private.publish_queue_change(new.queue_id);
@@ -230,7 +226,7 @@ begin
         select channel::text as channel, status::text as status, error_message, created_at
         from (select distinct on (channel) channel, status, error_message, created_at
           from public.notifications
-          where ticket_id = serving_id and type = 'your_turn' and channel in ('sms', 'flash_call')
+          where ticket_id = serving_id and type = 'your_turn' and channel = 'sms'
           order by channel, created_at desc) latest) a), '[]'::jsonb))
       from public.tickets where queue_id = q.id and status = 'serving'),
     'served_today', (select count(*) from public.tickets t join public.locations l on l.id = q.location_id where t.queue_id = q.id and t.completed_at >= ((now() at time zone l.timezone)::date at time zone l.timezone)),

@@ -1,6 +1,6 @@
 import { z } from "zod";
 export const operationSchema = z.object({ queueId: z.uuid(), requestId: z.uuid(), ticketId: z.uuid().optional(), operation: z.enum(["call_next","complete","no_show","recall","cancel","open","paused","closed"]) }).strict();
-const phoneAlert = z.object({ channel: z.enum(["sms","flash_call"]), status: z.enum(["pending","sent","failed","skipped"]), error_message: z.string().nullable(), created_at: z.string() }).strict();
+const phoneAlert = z.object({ channel: z.enum(["sms"]), status: z.enum(["pending","sent","failed","skipped"]), error_message: z.string().nullable(), created_at: z.string() }).strict();
 const ticket = z.object({ id:z.uuid(),display_number:z.string(),customer_name:z.string(),status:z.enum(["waiting","serving"]),joined_at:z.string().optional(),called_at:z.string().nullable().optional(),estimated_wait_seconds:z.number().optional(),source:z.enum(["self_serve","assisted"]),assistance_priority:z.boolean(),phone_alerts:z.array(phoneAlert).optional() }).strict();
 export const consoleSchema=z.object({queue_id:z.uuid(),name:z.string(),slug:z.string(),status:z.enum(["open","paused","closed"]),average_service_seconds:z.number(),warning_threshold:z.number(),business_name:z.string(),service_name:z.string(),waiting:z.array(ticket),serving:ticket.nullable(),served_today:z.number(),no_shows_today:z.number()}).strict();
 export type QueueConsole = z.infer<typeof consoleSchema>;

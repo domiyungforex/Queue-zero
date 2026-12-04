@@ -766,7 +766,6 @@ export type Database = {
                     "attendance_security_mode": string;
                     "country_code": string;
                     "created_at": string;
-                    "flash_on_call": boolean;
                     "id": string;
                     "industry": string;
                     "institution_type": string | null;
@@ -789,7 +788,6 @@ export type Database = {
                     "attendance_security_mode"?: string;
                     "country_code": string;
                     "created_at"?: string;
-                    "flash_on_call"?: boolean;
                     "id"?: string;
                     "industry": string;
                     "institution_type"?: string | null;
@@ -812,7 +810,6 @@ export type Database = {
                     "attendance_security_mode"?: string;
                     "country_code"?: string;
                     "created_at"?: string;
-                    "flash_on_call"?: boolean;
                     "id"?: string;
                     "industry"?: string;
                     "institution_type"?: string | null;
@@ -3429,7 +3426,6 @@ export type Database = {
             "save_phone_alert_settings": {
                 Args: {
                     "p_business_id": string;
-                    "p_flash_on_call": boolean;
                     "p_sms_on_call": boolean;
                 };
                 Returns: undefined;
@@ -3697,7 +3693,7 @@ export type Database = {
         Enums: {
             "attendance_status": "PRESENT" | "LATE" | "ABSENT" | "EARLY_LEAVE" | "INCOMPLETE" | "EXCUSED" | "FLAGGED";
             "business_role": "owner" | "admin" | "staff" | "lecturer" | "student";
-            "notification_channel": "web_push" | "sms" | "whatsapp" | "flash_call";
+            "notification_channel": "web_push" | "sms" | "whatsapp";
             "notification_status": "pending" | "sent" | "failed" | "skipped";
             "notification_type": "almost_your_turn" | "your_turn" | "queue_paused";
             "organization_mode": "BUSINESS" | "SCHOOL" | "HYBRID";
@@ -3772,7 +3768,7 @@ export type CompositeTypes<PublicCompositeTypeNameOrOptions extends keyof Defaul
 export const Constants = {
     "public": {
         Enums: {
-            "attendance_status": ["PRESENT", "LATE", "ABSENT", "EARLY_LEAVE", "INCOMPLETE", "EXCUSED", "FLAGGED"], "business_role": ["owner", "admin", "staff", "lecturer", "student"], "notification_channel": ["web_push", "flash_call",
+            "attendance_status": ["PRESENT", "LATE", "ABSENT", "EARLY_LEAVE", "INCOMPLETE", "EXCUSED", "FLAGGED"], "business_role": ["owner", "admin", "staff", "lecturer", "student"], "notification_channel": ["web_push",
                     "sms", "whatsapp"], "notification_status": ["pending", "sent", "failed", "skipped"], "notification_type": ["almost_your_turn", "your_turn", "queue_paused"], "organization_mode": ["BUSINESS", "SCHOOL", "HYBRID"], "organization_type": ["UNIVERSITY_SCHOOL", "HOSPITAL_CLINIC", "BANK_FINANCIAL", "SALON_BARBERSHOP", "GOVERNMENT_OFFICE", "COMPANY_OTHER"], "organization_verification_status": ["UNVERIFIED", "PENDING", "VERIFIED", "REJECTED"], "person_type": ["CUSTOMER", "STUDENT", "EMPLOYEE", "VISITOR", "GUEST"], "professional_category": ["LECTURER_TEACHER", "DOCTOR", "NURSE", "BANKER", "BARBER_STYLIST", "CONSULTANT", "OTHER_PROFESSIONAL"], "queue_status": ["open", "paused", "closed"], "session_status": ["DRAFT", "SCHEDULED", "OPEN", "PAUSED", "CLOSED", "COMPLETED"], "session_type": ["QUEUE", "CLASS", "VISIT", "APPOINTMENT", "EVENT", "SHIFT"], "subscription_plan": ["FREE", "STARTER", "BUSINESS"], "subscription_status": ["pending", "active", "past_due", "cancelled", "expired"], "ticket_actor_type": ["customer", "staff", "system"], "ticket_event_type": ["joined", "called", "recalled", "completed", "no_show", "cancelled"], "ticket_status": ["waiting", "serving", "completed", "no_show", "cancelled"], "workspace_ownership": ["ORGANIZATION", "INDIVIDUAL"]
         }
     }
