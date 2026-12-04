@@ -7,11 +7,11 @@ import { CancelTicket } from "@/components/customer/cancel-ticket";
 import { RefreshTicket } from "@/components/customer/refresh-ticket";
 
 const states = {
-  waiting: { title: "You’re in line", message: "Your place is saved. Keep this private link to check your ticket.", color: "text-foreground" },
-  serving: { title: "It’s your turn", message: "Please proceed to the service area now.", color: "text-primary" },
-  completed: { title: "Service completed", message: "You’re all done. Thank you for visiting.", color: "text-primary" },
-  no_show: { title: "You were marked as a no-show", message: "Your place is no longer active. Speak to staff if you’re still at the service area.", color: "text-amber-900" },
-  cancelled: { title: "You’ve left the queue", message: "Your ticket is cancelled. You can join again when you’re ready.", color: "text-muted" },
+  waiting: { title: "You’re in line", message: "Your place is saved. Keep this private link to check your ticket.", color: "text-foreground", linkNote: "Keep this link private. Anyone with it can view your ticket and leave the queue while you’re waiting." },
+  serving: { title: "It’s your turn", message: "Please proceed to the service area now.", color: "text-primary", linkNote: "Keep this link private. Anyone with it can view your ticket and leave the queue while you’re waiting." },
+  completed: { title: "Service completed", message: "You’re all done. Thank you for visiting.", color: "text-primary", linkNote: "This ticket is complete. Anyone with this link can still view it, but nothing on it can be changed." },
+  no_show: { title: "You were marked as a no-show", message: "Your place is no longer active. Speak to staff if you’re still at the service area.", color: "text-amber-900", linkNote: "This ticket is closed. Anyone with this link can still view it, but nothing on it can be changed." },
+  cancelled: { title: "You’ve left the queue", message: "Your ticket is cancelled. You can join again when you’re ready.", color: "text-muted", linkNote: "This ticket is cancelled. Anyone with this link can still view it, but nothing on it can be changed." },
 } as const;
 
 export function PublicTicketView({ ticket, cancelAction, extra }: { ticket: PublicTicket; cancelAction: CancelTicketAction; extra?: React.ReactNode }) {
@@ -42,6 +42,6 @@ export function PublicTicketView({ ticket, cancelAction, extra }: { ticket: Publ
     {active && <RefreshTicket />}
     {waiting && <div className="mt-6"><CancelTicket action={cancelAction} /></div>}
     {!active && <Link prefetch={false} href={`/q/${ticket.queue_slug}`} className="mt-6 flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 py-3 font-semibold text-white">View queue</Link>}
-    <p className="mt-6 text-center text-xs leading-relaxed text-muted">Keep this link private. Anyone with it can view your ticket and leave the queue while you’re waiting.</p>
+    <p className="mt-6 text-center text-xs leading-relaxed text-muted">{state.linkNote}</p>
   </PublicQueueShell>;
 }

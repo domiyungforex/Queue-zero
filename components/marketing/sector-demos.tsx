@@ -16,6 +16,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Smartphone,
   Sparkles,
   Ticket,
   UserPlus,
@@ -425,7 +426,7 @@ export function SectorDemos() {
                 <li className="tm-feed-in" style={{ "--tm-delay": "0s" } as React.CSSProperties}><BellRing size={14} aria-hidden="true" /> Screen shows {sector.ticket}</li>
                 <li className="tm-feed-in" style={{ "--tm-delay": "0.3s" } as React.CSSProperties}><Volume2 size={14} aria-hidden="true" /> “Now serving {sector.ticket}”</li>
                 <li className="tm-feed-in" style={{ "--tm-delay": "0.6s" } as React.CSSProperties}><Phone size={14} aria-hidden="true" /> SMS: “Your turn — {sector.ticket}, {sector.counter}”</li>
-                <li className="tm-feed-in" style={{ "--tm-delay": "0.9s" } as React.CSSProperties}><BellRing size={14} aria-hidden="true" /> The small phone flashes <span className={styles.flashPhone} aria-hidden="true" /></li>
+                <li className="tm-feed-in" style={{ "--tm-delay": "0.9s" } as React.CSSProperties}><BellRing size={14} aria-hidden="true" /> The small phone flashes <span className={styles.flashPhone} aria-hidden="true"><Smartphone size={14} /></span></li>
               </ul>
             </div>
           ) : null}

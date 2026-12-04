@@ -18,7 +18,12 @@ const config: NextConfig = {
     ],
   },
   async redirects() {
-    return [{ source: "/demo", destination: "/dashboard", permanent: false }];
+    return [
+      { source: "/demo", destination: "/dashboard", permanent: false },
+      { source: "/auth/sign-in", destination: "/sign-in", permanent: true },
+      { source: "/auth/sign-up", destination: "/sign-up", permanent: true },
+      { source: "/auth/login", destination: "/sign-in", permanent: true },
+    ];
   },
   async headers() {
     return [
