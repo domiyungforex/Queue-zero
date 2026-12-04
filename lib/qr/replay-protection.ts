@@ -12,4 +12,8 @@ export const attendanceScanSchema = z.object({
   longitude: z.number().min(-180).max(180).optional().nullable(),
   accuracy: z.number().min(0).max(100_000).optional().nullable(),
   capturedAt: z.string().min(10).max(40).optional().nullable(),
+  // The moment the student tapped submit on their phone, present only when
+  // the check-in was captured on the device (the offline outbox) and synced
+  // later. The database judges the attendance window by this time.
+  checkInCapturedAt: z.string().min(10).max(40).optional().nullable(),
 }).strict();

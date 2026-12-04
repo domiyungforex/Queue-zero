@@ -104,6 +104,16 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
 
     setErrorMessage("");
 
+    // A session has to exist on the server before any student can mark
+    // against it, so creating one needs a connection. Say so plainly and
+    // keep everything typed here; nothing is lost by waiting.
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setErrorMessage(
+        "You are offline right now. Creating a session needs a connection, because the session must exist on the server before students can mark attendance against it. Your details stay on this form, so reconnect and press Create session again.",
+      );
+      return;
+    }
+
     const formData = new FormData();
     formData.set("action", "class");
     formData.set("course_id", courseId);
@@ -136,7 +146,13 @@ export function CreateClassForm({ courseId }: { courseId: string }) {
           setErrorMessage(result.message || "Failed to create class attendance session.");
         }
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : "Connection failed. Please retry.");
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          setErrorMessage(
+            "The connection dropped before the session could be created. Your details stay on this form, so reconnect and press Create session again.",
+          );
+        } else {
+          setErrorMessage(err instanceof Error ? err.message : "Connection failed. Please retry.");
+        }
       }
     });
   };

@@ -21,6 +21,9 @@ const bodySchema = z.object({
   token: z.string().min(10),
   nonce: z.string().uuid(),
   photo: z.string().min(100).max(3_000_000), // base64 data URL
+  // Present when the photograph was captured on the device for an offline
+  // check-in and is only being uploaded when the phone found a network.
+  capturedAt: z.string().min(10).max(40).optional(),
 });
 
 export async function POST(
@@ -69,11 +72,15 @@ export async function POST(
       return NextResponse.json({ error: "Invalid upload data" }, { status: 400, headers });
     }
 
-    // Validate the attendance token - ensures the class is real and open
+    // Validate the attendance token - ensures the class is real and open.
+    // An upload for an offline-captured check-in arrives after the QR has
+    // expired, so its signature is verified but the expiry is waived; the
+    // attendance record call remains the authority on the capture window.
+    const offlineCapture = Boolean(parsed.data.capturedAt);
     let orgId: string;
     let sessionId: string;
     try {
-      const token = validateAttendanceToken(parsed.data.token, attendanceSecret());
+      const token = validateAttendanceToken(parsed.data.token, attendanceSecret(), { allowExpiredReplay: offlineCapture });
       orgId = token.organization_id;
       sessionId = token.session_id;
     } catch (err) {
@@ -126,9 +133,19 @@ export async function POST(
       "open" in sessionInfo &&
       (sessionInfo as { open?: unknown }).open === true;
 
-    if (!sessionOpen) {
+    if (!sessionOpen && !offlineCapture) {
       return NextResponse.json(
         { error: "Attendance session is closed or QR has expired." },
+        { status: 410, headers },
+      );
+    }
+
+    if (!sessionInfo && offlineCapture) {
+      // The public class lookup joins on the QR nonce, so no row means the
+      // session or nonce does not exist: there is nothing to attach the
+      // photograph to, and retrying cannot change that.
+      return NextResponse.json(
+        { error: "This attendance session could not be found." },
         { status: 410, headers },
       );
     }
