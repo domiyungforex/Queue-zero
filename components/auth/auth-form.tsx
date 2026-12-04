@@ -4,8 +4,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, LockKeyhole, Mail, User } from "lucide-react";
+import { ArrowRight, Check, LockKeyhole, Mail, User } from "lucide-react";
 import { ClerkFailed, ClerkLoaded, ClerkLoading, useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
+import { CodeInput } from "./code-input";
 import { authErrorMessage, isValidAuthEmail, missingRequirementsRoute, normalizeAuthEmail } from "@/lib/auth/ui";
 import { TURNMARK_ASSETS } from "@/lib/brand/assets";
 import { publicEnv } from "@/lib/env";
@@ -14,6 +15,17 @@ import styles from "./auth-form.module.css";
 
 type Step = "start" | "verify" | "complete-profile" | "second-factor" | "reset-code" | "reset-password" | "task";
 type MfaStrategy = "email_code" | "totp" | "backup_code";
+
+/** Seconds a fresh code step waits before it offers to resend. */
+const RESEND_WAIT_SECONDS = 30;
+/** How long the green Verified state shows before the flow continues. */
+const VERIFIED_PAUSE_MS = 1000;
+
+function formatResendClock(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
 
 const PLANS = ["free", "starter", "events", "growth", "education"];
 
@@ -58,6 +70,12 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [socialBusy, setSocialBusy] = useState(false);
+  // Glassy OTP state for the email code steps: the brief green Verified
+  // moment after Clerk accepts a code, the shake replayed when it does
+  // not, and the countdown that gates the resend offer.
+  const [verified, setVerified] = useState(false);
+  const [shakeKey, setShakeKey] = useState(0);
+  const [resendSeconds, setResendSeconds] = useState(0);
   const resumed = useRef(false);
 
   const other = mode === "sign-in" ? "sign-up" : "sign-in";
@@ -109,6 +127,33 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
       window.location.replace(returnTo);
     }
   }, [isSignedIn, returnTo]);
+
+  // A code step opens with a fresh resend countdown, whichever path
+  // landed on it (sign-in code, sign-up, password reset, or a resumed
+  // attempt that still owes an email verification). Adjusted during
+  // render, the pattern React recommends for state that follows a
+  // step change, instead of an effect.
+  const [countdownStep, setCountdownStep] = useState(step);
+  if (step !== countdownStep) {
+    setCountdownStep(step);
+    if (step === "verify" || step === "reset-code") {
+      setResendSeconds(RESEND_WAIT_SECONDS);
+    }
+  }
+
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+    const timer = window.setTimeout(() => setResendSeconds((current) => Math.max(0, current - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendSeconds]);
+
+  // The green Verified moment: shown once Clerk has accepted the code,
+  // held for about a second, then the flow continues on its own. It is
+  // a confirmation, never a gate the user has to tap through.
+  async function showVerified() {
+    setVerified(true);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, VERIFIED_PAUSE_MS));
+  }
 
   async function finalize(flow: typeof signIn | typeof signUp) {
     const finalized = await flow.finalize({
@@ -240,11 +285,12 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     setStep("verify");
   }
 
-  async function verifyCode() {
+  async function verifyCode(codeValue: string) {
     if (mode === "sign-in") {
-      const result = await signIn.emailCode.verifyCode({ code });
+      const result = await signIn.emailCode.verifyCode({ code: codeValue });
       if (result.error) throw result.error;
       if (signIn.status === "complete") {
+        await showVerified();
         await finalize(signIn);
       } else if (needsMoreVerification()) {
         await enterSecondFactorStep();
@@ -253,9 +299,10 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
       }
       return;
     }
-    const result = await signUp.verifications.verifyEmailCode({ code });
+    const result = await signUp.verifications.verifyEmailCode({ code: codeValue });
     if (result.error) throw result.error;
     if (signUp.status === "complete") {
+      await showVerified();
       await finalize(signUp);
     } else if (signUp.status === "missing_requirements") {
       await routeMissingRequirements();
@@ -342,12 +389,14 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     setStep("reset-code");
   }
 
-  async function verifyResetCode() {
-    const result = await signIn.resetPasswordEmailCode.verifyCode({ code });
+  async function verifyResetCode(codeValue: string) {
+    const result = await signIn.resetPasswordEmailCode.verifyCode({ code: codeValue });
     if (result.error) throw result.error;
     if (signIn.status === "needs_new_password") {
+      await showVerified();
       setPassword("");
       setConfirmPassword("");
+      setVerified(false);
       setStep("reset-password");
     } else {
       setError("That code was not accepted. Check it and try again.");
@@ -372,16 +421,18 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     }
   }
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  // One run of the current step. The digit boxes call this directly with
+  // the code they just completed, because the form state for that code is
+  // still settling; the form submit passes nothing and uses the state.
+  async function runFlow(codeOverride?: string) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      if (step === "verify") return await verifyCode();
+      if (step === "verify") return await verifyCode(codeOverride ?? code);
       if (step === "complete-profile") return await completeProfile();
       if (step === "second-factor") return await verifySecondFactor();
-      if (step === "reset-code") return await verifyResetCode();
+      if (step === "reset-code") return await verifyResetCode(codeOverride ?? code);
       if (step === "reset-password") return await submitNewPassword();
       if (mode === "sign-in") {
         if (method === "code") return await sendSignInCode();
@@ -389,23 +440,33 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
       }
       return await handleSignUp();
     } catch (cause) {
+      setVerified(false);
+      if (step === "verify" || step === "reset-code") setShakeKey((current) => current + 1);
       setError(authErrorMessage(cause, step === "verify" || step === "reset-code" || step === "second-factor" ? "verify" : mode));
     } finally {
       setBusy(false);
     }
   }
 
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await runFlow();
+  }
+
   async function resend() {
     if (busy) return;
     setBusy(true);
     setError("");
+    let sent = false;
     try {
       if (step === "verify") {
         const result = mode === "sign-in" ? await signIn.emailCode.sendCode({ emailAddress: normalizeAuthEmail(identifier) }) : await signUp.verifications.sendEmailCode();
         if (result.error) throw result.error;
+        sent = true;
       } else if (step === "reset-code") {
         const result = await signIn.resetPasswordEmailCode.sendCode();
         if (result.error) throw result.error;
+        sent = true;
       } else if (step === "second-factor" && mfaStrategy === "email_code") {
         const result = await signIn.mfa.sendEmailCode();
         if (result.error) throw result.error;
@@ -415,6 +476,8 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     } finally {
       setBusy(false);
     }
+    // A fresh code restarts the countdown that gates the next resend.
+    if (sent) setResendSeconds(RESEND_WAIT_SECONDS);
   }
 
   function restart() {
@@ -422,6 +485,7 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     setStep("start");
     setCode("");
     setError("");
+    setVerified(false);
     setMethod("password");
   }
 
@@ -430,6 +494,7 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     setStep("start");
     setCode("");
     setError("");
+    setVerified(false);
     // The identifier stays in its field so a typo can be corrected and a
     // new code sent to the right address; every other field Start over
     // preserved (names, username, password) is preserved the same way. A
@@ -507,8 +572,10 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
                 : "Sign in"
               : "Create account";
 
+  const isCodeStep = step === "verify" || step === "reset-code";
+
   return (
-    <div className={styles.card}>
+    <div className={isCodeStep ? `${styles.card} ${styles.cardGlass}` : styles.card}>
       <h1 className={styles.title}>{headings[step].title}</h1>
       <p className={styles.sub}>{headings[step].sub}</p>
 
@@ -709,28 +776,51 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
 
           {step === "verify" || step === "reset-code" ? (
             <div className={styles.codeBlock}>
+              <div className={styles.codeBadge} aria-hidden="true">
+                <Mail size={26} />
+              </div>
               <p className={styles.codeDestination}>
                 Code sent to <strong>{identifier}</strong>
               </p>
               <label className={styles.label} htmlFor="auth-code">Verification code</label>
-              <input
+              <CodeInput
                 id="auth-code"
-                className={styles.codeInput}
-                aria-describedby={error ? "auth-error" : undefined}
-                aria-invalid={Boolean(error)}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                required
-                autoFocus
+                groupLabel="6 digit verification code"
                 value={code}
-                onChange={(e) => {
-                  setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                onChange={(next) => {
+                  setCode(next);
                   if (error) setError("");
+                  if (verified) setVerified(false);
                 }}
-                placeholder="••••••"
+                onComplete={(full) => {
+                  void runFlow(full);
+                }}
+                disabled={busy || verified}
+                invalid={Boolean(error)}
+                success={verified}
+                shakeKey={shakeKey}
+                describedBy={error ? "auth-error" : undefined}
+                autoFocus
               />
+              {verified ? (
+                <p className={styles.verifiedPill} role="status">
+                  <Check size={15} aria-hidden="true" /> Verified
+                </p>
+              ) : null}
+              <p className={styles.resendLine}>
+                {resendSeconds > 0 ? (
+                  <>
+                    Didn’t get a code? Resend in {formatResendClock(resendSeconds)}
+                  </>
+                ) : (
+                  <>
+                    Didn’t get a code?{" "}
+                    <button type="button" className={styles.resendButton} disabled={busy} onClick={resend}>
+                      Resend code
+                    </button>
+                  </>
+                )}
+              </p>
             </div>
           ) : null}
 
@@ -801,15 +891,26 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
             {error}
           </div>
 
-          <button className={styles.primaryButton} type="submit" disabled={busy || socialBusy}>
-            {busy ? "One moment…" : submitLabel} {!busy ? <ArrowRight size={18} aria-hidden="true" /> : null}
+          <button className={verified ? `${styles.primaryButton} ${styles.primaryButtonSuccess}` : styles.primaryButton} type="submit" disabled={busy || socialBusy}>
+            {verified ? (
+              <>
+                <span className={styles.buttonCheck} aria-hidden="true">
+                  <Check size={22} />
+                </span>
+                Verified
+              </>
+            ) : (
+              <>
+                {busy ? "One moment…" : submitLabel} {!busy ? <ArrowRight size={18} aria-hidden="true" /> : null}
+              </>
+            )}
           </button>
         </form>
       )}
 
       {step === "verify" || step === "reset-code" || step === "second-factor" || step === "complete-profile" ? (
         <div className={styles.inlineActions}>
-          {step !== "complete-profile" && (mfaStrategy === "email_code" || step !== "second-factor") ? (
+          {step === "second-factor" && mfaStrategy === "email_code" ? (
             <button type="button" disabled={busy} onClick={resend}>
               Resend code
             </button>
