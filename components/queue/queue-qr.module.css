@@ -21,6 +21,16 @@
 .previewCopy li span { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 9px; color: #d94b14; background: #fff0e8; font-size: 11px; font-weight: 850; }
 .previewCopy > p:last-child { display: flex; align-items: center; gap: 7px; color: #7a7472; font-size: 11px; }
 .screenOnly { padding: 0 24px 24px; }
+.designFieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
+.designFieldset legend { padding: 0; color: var(--qr-ink); font-size: 12px; font-weight: 800; }
+.designHelp { margin-top: 4px; color: var(--qr-muted); font-size: 12px; line-height: 1.5; }
+.designOptions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.designOption { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; border: 1px solid #e8dcd6; border-radius: 14px; padding: 12px 14px; background: #fff; cursor: pointer; }
+.designOption[data-selected="true"] { border-color: #e25516; background: #fff7f2; box-shadow: 0 0 0 1px #e25516; }
+.designOption:focus-within { outline: 3px solid rgba(17, 19, 24, .35); outline-offset: 2px; }
+.designOption input { accent-color: #e25516; }
+.designName { color: var(--qr-ink); font-size: 12px; font-weight: 800; }
+.designDescription { flex-basis: 100%; margin-top: 3px; color: var(--qr-muted); font-size: 11px; line-height: 1.45; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 20px; border-top: 1px solid #f3e8e2; }
 .primaryButton, .secondaryButton { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 8px; border-radius: 14px; padding: 11px 17px; font-size: 12px; font-weight: 800; text-decoration: none; transition: transform .16s, border-color .16s, box-shadow .16s, background .16s; }
 .primaryButton { border: 0; color: #fff; background: linear-gradient(135deg, var(--qr-orange), var(--qr-coral)); box-shadow: 0 10px 22px rgba(255, 71, 101, .18); }
@@ -69,6 +79,7 @@
   .previewCopy ol { width: fit-content; margin-inline: auto; text-align: left; }
   .previewCopy > p:last-child { justify-content: center; }
   .screenOnly { padding: 0 18px 18px; }
+  .designOptions { grid-template-columns: 1fr; }
   .actions { display: grid; grid-template-columns: 1fr 1fr; }
   .primaryButton, .secondaryButton { width: 100%; padding-inline: 10px; }
   .sheet { border-radius: 24px; }

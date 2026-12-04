@@ -6,6 +6,8 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, Download, ExternalLink, Printer, QrCode, RefreshCw, ScanLine, ShieldCheck } from "lucide-react";
 import type { QueueQrArtifact } from "@/lib/queue/qr";
+import { QR_POSTER_DEFAULT_DESIGN, QR_POSTER_DESIGNS, type QrPosterDesignId } from "@/lib/queue/qr-poster";
+import { downloadQrPosterPng } from "@/lib/queue/qr-poster-client";
 import styles from "@/components/queue/queue-qr.module.css";
 import { captureAnalytics } from "@/lib/analytics/client";
 import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
@@ -19,6 +21,8 @@ export function QueueQrCard({ artifact, queueId, businessName, queueName, sheet 
 }) {
   const [copying, setCopying] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [posterDesign, setPosterDesign] = useState<QrPosterDesignId>(QR_POSTER_DEFAULT_DESIGN);
+  const [posterBusy, setPosterBusy] = useState(false);
   const [imageAttempt, setImageAttempt] = useState(0);
   const [ready, setReady] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
@@ -44,6 +48,25 @@ export function QueueQrCard({ artifact, queueId, businessName, queueName, sheet 
       linkInput.current?.select();
     } finally {
       setCopying(false);
+    }
+  }
+
+  async function downloadPoster() {
+    setPosterBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await downloadQrPosterPng(posterDesign, {
+        businessName,
+        queueName,
+        publicUrl: artifact.publicUrl,
+        baseFilename: artifact.filename,
+      });
+      setMessage("Poster download requested.");
+    } catch {
+      setError("Couldn’t prepare the poster PNG. Try again, or use the plain QR PNG instead.");
+    } finally {
+      setPosterBusy(false);
     }
   }
 
@@ -90,13 +113,31 @@ export function QueueQrCard({ artifact, queueId, businessName, queueName, sheet 
       <div className={styles.previewGrid}><div className={styles.qrFrame}>{qrImage}<span className={styles.scanBadge}><ScanLine size={17} aria-hidden="true" /> Scan to join</span></div><div className={styles.previewCopy}><p className={styles.previewBusiness}>{businessName}</p><h3>{queueName}</h3><ol><li><span>1</span>Open the phone camera</li><li><span>2</span>Scan this code</li><li><span>3</span>Join and track the queue</li></ol><p><ShieldCheck size={15} aria-hidden="true" /> No app or customer account required</p></div></div>
     </>}
     <div className={`${styles.screenOnly} ${sheet ? styles.sheetControls : ""}`}>
+      {!sheet && <fieldset className={styles.designFieldset}>
+        <legend>Poster design</legend>
+        <p className={styles.designHelp}>Choose a design for the downloadable poster. It carries this queue’s real code, business name and queue name, ready to print.</p>
+        <div className={styles.designOptions}>
+          {QR_POSTER_DESIGNS.map((design) => <label key={design.id} className={styles.designOption} data-selected={posterDesign === design.id}>
+            <input type="radio" name="qr-poster-design" value={design.id} checked={posterDesign === design.id}
+              onChange={() => setPosterDesign(design.id)} />
+            <span className={styles.designName}>{design.name}</span>
+            <span className={styles.designDescription}>{design.description}</span>
+          </label>)}
+        </div>
+      </fieldset>}
       {!ready && !imageFailed && <p role="status" className={styles.preparing}>Preparing QR preview…</p>}
       {imageFailed && <div role="alert" className={styles.error}><p>We couldn’t display the QR code.</p><button type="button" disabled={retrying} onClick={() => { setImageFailed(false); setReady(false); setImageAttempt((attempt) => attempt + 1); startRetry(() => router.refresh()); }} className={styles.secondaryButton}><RefreshCw size={17} aria-hidden="true" />{retrying ? "Retrying…" : "Reload QR code"}</button></div>}
       <div className={styles.actions}>
-        {ready && !imageFailed
-          ? <a href={artifact.pngDataUrl} download={artifact.filename} className={styles.primaryButton}
-              onClick={() => { setError(""); setMessage("PNG download requested."); }}><Download size={17} aria-hidden="true" />Download PNG</a>
-          : <button disabled className={styles.primaryButton}><Download size={17} aria-hidden="true" />Download PNG</button>}
+        {sheet
+          ? (ready && !imageFailed
+            ? <a href={artifact.pngDataUrl} download={artifact.filename} className={styles.primaryButton}
+                onClick={() => { setError(""); setMessage("PNG download requested."); }}><Download size={17} aria-hidden="true" />Download PNG</a>
+            : <button disabled className={styles.primaryButton}><Download size={17} aria-hidden="true" />Download PNG</button>)
+          : <>
+            <button type="button" disabled={posterBusy} onClick={downloadPoster} className={styles.primaryButton}><Download size={17} aria-hidden="true" />{posterBusy ? "Preparing poster…" : "Download poster"}</button>
+            {ready && !imageFailed && <a href={artifact.pngDataUrl} download={artifact.filename} className={styles.secondaryButton}
+              onClick={() => { setError(""); setMessage("PNG download requested."); }}><Download size={17} aria-hidden="true" />Plain QR PNG</a>}
+          </>}
         {sheet
           ? <button type="button" disabled={!ready || imageFailed || printing} onClick={printSheet} className={styles.secondaryButton}><Printer size={17} aria-hidden="true" />{printing ? "Preparing print…" : "Print"}</button>
           : <Link href={`/dashboard/queues/${queueId}/qr`} className={styles.secondaryButton}><Printer size={17} aria-hidden="true" />Print sheet</Link>}

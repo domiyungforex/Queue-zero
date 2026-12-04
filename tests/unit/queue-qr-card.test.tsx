@@ -2,8 +2,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
-const mocks = vi.hoisted(() => ({ refresh: vi.fn(), writeText: vi.fn(), print: vi.fn(), decode: vi.fn() }));
+const mocks = vi.hoisted(() => ({ refresh: vi.fn(), writeText: vi.fn(), print: vi.fn(), decode: vi.fn(), posterDownload: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
+vi.mock("@/lib/queue/qr-poster-client", () => ({ downloadQrPosterPng: (...args: unknown[]) => mocks.posterDownload(...args) }));
 vi.mock("next/image", () => ({ default: ({ unoptimized, ...props }: ComponentProps<"img"> & { unoptimized?: boolean }) => {
   void unoptimized;
   // Test the application's load/error handling without Next image internals.
@@ -16,6 +17,7 @@ const props = { artifact, queueId: "private-queue-id", businessName: "Main Clini
 beforeEach(() => {
   mocks.writeText.mockReset().mockResolvedValue(undefined);
   mocks.decode.mockReset().mockResolvedValue(undefined);
+  mocks.posterDownload.mockReset().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: mocks.writeText } });
   vi.stubGlobal("print", mocks.print);
   Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: mocks.decode });
@@ -24,11 +26,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 function readyImage() { fireEvent.load(screen.getByRole("img")); }
 
 describe("queue QR controls", () => {
-  it("enables the correct PNG export after loading and opens only the public URL", async () => {
+  it("enables the plain QR export after loading and opens only the public URL", async () => {
     render(<QueueQrCard {...props} />);
-    expect((screen.getByRole("button", { name: "Download PNG" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("link", { name: "Plain QR PNG" })).toBeNull();
     readyImage();
-    const download = screen.getByRole("link", { name: "Download PNG" });
+    const download = screen.getByRole("link", { name: "Plain QR PNG" });
     expect(download.getAttribute("href")).toBe(artifact.pngDataUrl);
     expect(download.getAttribute("download")).toBe(artifact.filename);
     const publicLink = screen.getByRole("link", { name: /Preview customer experience/ });
@@ -90,7 +92,7 @@ describe("queue QR controls", () => {
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(screen.getByRole("img")).not.toBe(previousImage);
     readyImage();
-    expect(screen.getByRole("link", { name: "Download PNG" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Plain QR PNG" })).toBeTruthy();
   });
   it("renders business-controlled text as text, not markup", () => {
     render(<QueueQrCard {...props} businessName={'<img src=x onerror="alert(1)">'} sheet />);
@@ -101,5 +103,44 @@ describe("queue QR controls", () => {
     render(<QueueQrUnavailable />);
     fireEvent.click(screen.getByRole("button", { name: "Retry QR generation" }));
     expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+});
+
+describe("queue QR poster downloads", () => {
+  it("offers the three poster designs with Clean card selected by default", () => {
+    render(<QueueQrCard {...props} />);
+    expect(screen.getByRole("radio", { name: /Clean card/ })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: /Bold poster/ })).toHaveProperty("checked", false);
+    expect(screen.getByRole("radio", { name: /Premium minimal/ })).toHaveProperty("checked", false);
+  });
+  it("downloads the default design filled with the queue's real data", async () => {
+    render(<QueueQrCard {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Download poster" }));
+    await waitFor(() => expect(mocks.posterDownload).toHaveBeenCalledOnce());
+    expect(mocks.posterDownload).toHaveBeenCalledWith("clean-card", {
+      businessName: "Main Clinic",
+      queueName: "Doctor Consultation",
+      publicUrl: artifact.publicUrl,
+      baseFilename: artifact.filename,
+    });
+    expect(await screen.findByText("Poster download requested.")).toBeTruthy();
+  });
+  it("downloads the design the business selected", async () => {
+    render(<QueueQrCard {...props} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Bold poster/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Download poster" }));
+    await waitFor(() => expect(mocks.posterDownload).toHaveBeenCalledOnce());
+    expect(mocks.posterDownload).toHaveBeenCalledWith("bold-poster", expect.objectContaining({ publicUrl: artifact.publicUrl }));
+  });
+  it("reports poster preparation failures with the plain QR fallback", async () => {
+    mocks.posterDownload.mockRejectedValue(new Error("Canvas unavailable"));
+    render(<QueueQrCard {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Download poster" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn’t prepare the poster PNG. Try again, or use the plain QR PNG instead.");
+  });
+  it("keeps the print sheet free of the poster selector", () => {
+    render(<QueueQrCard {...props} sheet />);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download poster" })).toBeNull();
   });
 });
