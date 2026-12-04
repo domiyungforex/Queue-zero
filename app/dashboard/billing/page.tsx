@@ -80,6 +80,15 @@ export default async function BillingPage({
             ? "Expired"
             : null;
 
+  const planName = business.subscription_tier[0] + business.subscription_tier.slice(1).toLowerCase();
+  const queuesOverLimit =
+    entitlements.limits.max_queues !== null && (queueCount ?? 0) > entitlements.limits.max_queues;
+  const locationsOverLimit =
+    entitlements.limits.max_locations !== null && (locationCount ?? 0) > entitlements.limits.max_locations;
+  const staffOverLimit =
+    entitlements.limits.max_staff !== null && (staffCount ?? 0) > entitlements.limits.max_staff;
+  const anyOverLimit = queuesOverLimit || locationsOverLimit || staffOverLimit;
+
   return (
     <>
       <BillingViewedAnalytics />
@@ -130,18 +139,28 @@ export default async function BillingPage({
         ) : null}
       </section>
 
+      {anyOverLimit ? (
+        <p className="notice warning" role="alert">
+          Your usage is over the limit of your {planName} plan, as marked below. Upgrade your plan to bring your
+          allowance in line with your usage.
+        </p>
+      ) : null}
+
       <section className="mb-8 grid gap-4 sm:grid-cols-3" aria-label="Plan usage summary">
         <StatCard
           label="Active Queues"
-          value={<>{queueCount ?? 0}<span className="ml-1 text-sm font-medium text-neutral-500">/ {entitlements.limits.max_queues === null ? "Unlimited" : entitlements.limits.max_queues}</span></>}
+          value={<><span className={queuesOverLimit ? "text-red-600" : undefined}>{queueCount ?? 0}</span><span className="ml-1 text-sm font-medium text-neutral-500">/ {entitlements.limits.max_queues === null ? "Unlimited" : entitlements.limits.max_queues}</span></>}
+          note={queuesOverLimit ? "Over your plan limit" : undefined}
         />
         <StatCard
           label="Locations"
-          value={<>{locationCount ?? 0}<span className="ml-1 text-sm font-medium text-neutral-500">/ {entitlements.limits.max_locations === null ? "Unlimited" : entitlements.limits.max_locations}</span></>}
+          value={<><span className={locationsOverLimit ? "text-red-600" : undefined}>{locationCount ?? 0}</span><span className="ml-1 text-sm font-medium text-neutral-500">/ {entitlements.limits.max_locations === null ? "Unlimited" : entitlements.limits.max_locations}</span></>}
+          note={locationsOverLimit ? "Over your plan limit" : undefined}
         />
         <StatCard
           label="Team Members"
-          value={<>{staffCount ?? 0}<span className="ml-1 text-sm font-medium text-neutral-500">/ {entitlements.limits.max_staff === null ? "Unlimited" : entitlements.limits.max_staff}</span></>}
+          value={<><span className={staffOverLimit ? "text-red-600" : undefined}>{staffCount ?? 0}</span><span className="ml-1 text-sm font-medium text-neutral-500">/ {entitlements.limits.max_staff === null ? "Unlimited" : entitlements.limits.max_staff}</span></>}
+          note={staffOverLimit ? "Over your plan limit" : undefined}
         />
       </section>
 

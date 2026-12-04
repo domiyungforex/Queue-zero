@@ -57,4 +57,4 @@ export async function getBookingAvailability(
   return parsed.data;
 }
 
-export { getSelectableDates } from "./dates";
+export { getSelectableDates, getSlotDisplayState } from "./dates";

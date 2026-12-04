@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -11,13 +11,12 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { BookingAvailabilitySlot, PublicBookingInfo } from "@/lib/booking/types";
-import { getSelectableDates } from "@/lib/booking/dates";
+import { getSelectableDates, getSlotDisplayState } from "@/lib/booking/dates";
 import { createBooking } from "@/lib/booking/actions";
 import styles from "./booking.module.css";
 
 type Props = {
   info: PublicBookingInfo;
-  initialSlots?: BookingAvailabilitySlot[];
 };
 
 export function CustomerBookingFlow({ info }: Props) {
@@ -34,7 +33,7 @@ export function CustomerBookingFlow({ info }: Props) {
   // Selected values
   const [selectedDate, setSelectedDate] = useState<string>(firstAvailable);
   const [slots, setSlots] = useState<BookingAvailabilitySlot[]>([]);
-  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [loadingSlots, setLoadingSlots] = useState<boolean>(Boolean(firstAvailable));
   const [selectedSlot, setSelectedSlot] = useState<BookingAvailabilitySlot | null>(null);
 
   // Customer Details
@@ -43,24 +42,50 @@ export function CustomerBookingFlow({ info }: Props) {
   const [email, setEmail] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Load slots when date changes
-  const handleSelectDate = async (dateStr: string) => {
-    setSelectedDate(dateStr);
-    setSelectedSlot(null);
-    setLoadingSlots(true);
-    setErrorMsg("");
-
-    try {
+  // Fetch the availability windows for a date without touching state, so
+  // callers decide how results and failures are applied.
+  const fetchSlots = useCallback(
+    async (dateStr: string): Promise<BookingAvailabilitySlot[]> => {
       const res = await fetch(`/api/booking/availability?slug=${encodeURIComponent(info.queue_slug)}&date=${encodeURIComponent(dateStr)}`);
       if (!res.ok) throw new Error("Could not load slots");
       const data = await res.json();
-      setSlots(data.slots || []);
-    } catch {
-      setErrorMsg("Failed to load time windows. Please try again.");
-    } finally {
-      setLoadingSlots(false);
-    }
+      return data.slots || [];
+    },
+    [info.queue_slug]
+  );
+
+  const handleSelectDate = (dateStr: string) => {
+    setSelectedDate(dateStr);
+    setSelectedSlot(null);
+    setErrorMsg("");
+    setLoadingSlots(true);
+    fetchSlots(dateStr)
+      .then((loaded) => setSlots(loaded))
+      .catch(() => setErrorMsg("Failed to load time windows. Please try again."))
+      .finally(() => setLoadingSlots(false));
   };
+
+  // The first available date is pre-selected above, so load its windows on
+  // mount. Without this the first screen showed a selected date above a
+  // "tap a date" prompt and no windows at all. State is only updated from
+  // the async continuation, never directly in the effect body.
+  useEffect(() => {
+    if (!firstAvailable) return;
+    let cancelled = false;
+    fetchSlots(firstAvailable)
+      .then((loaded) => {
+        if (!cancelled) setSlots(loaded);
+      })
+      .catch(() => {
+        if (!cancelled) setErrorMsg("Failed to load time windows. Please try again.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSlots(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchSlots, firstAvailable]);
 
   // Step 1 to Step 2
   const handleProceedToDetails = () => {
@@ -200,13 +225,14 @@ export function CustomerBookingFlow({ info }: Props) {
               {slots.length === 0 && !loadingSlots ? (
                 <div style={{ textAlign: "center", padding: "28px 16px", background: "#fffaf7", borderRadius: 14, border: "1px dashed #dcd5d0" }}>
                   <p style={{ fontSize: 13, color: "#73788a", margin: 0 }}>
-                    Please tap a date above to display available time slots.
+                    No arrival windows are available for this date. Please choose another date.
                   </p>
                 </div>
               ) : (
                 <div className={styles.slotGrid}>
                   {slots.map((slot) => {
                     const isSelected = selectedSlot?.start_time === slot.start_time;
+                    const slotState = getSlotDisplayState(slot);
                     return (
                       <button
                         type="button"
@@ -225,12 +251,18 @@ export function CustomerBookingFlow({ info }: Props) {
                         </span>
                         <span
                           className={`${styles.slotCap} ${
-                            !slot.is_available ? styles.slotCapFull : ""
+                            slotState === "full"
+                              ? styles.slotCapFull
+                              : slotState === "past"
+                                ? styles.slotCapPast
+                                : ""
                           }`}
                         >
-                          {slot.is_available
+                          {slotState === "available"
                             ? `${slot.available_capacity} left`
-                            : "Full"}
+                            : slotState === "full"
+                              ? "Full"
+                              : "Past"}
                         </span>
                       </button>
                     );

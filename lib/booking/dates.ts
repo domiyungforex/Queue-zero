@@ -1,4 +1,4 @@
-import type { PublicBookingInfo } from "./types";
+import type { BookingAvailabilitySlot, PublicBookingInfo } from "./types";
 
 export type SelectableDate = {
   date: string;
@@ -6,6 +6,25 @@ export type SelectableDate = {
   dayName: string;
   available: boolean;
 };
+
+export type SlotDisplayState = "available" | "full" | "past";
+
+/**
+ * Derives the truthful display state for one availability window.
+ *
+ * The availability RPC marks a window unavailable for two different
+ * reasons: its capacity is genuinely used up, or its start time is no
+ * longer far enough ahead of now (already passed, or inside the minimum
+ * advance window). Remaining capacity is the only signal that separates
+ * them: a window with places left that is still unavailable is
+ * unavailable because its bookable time has gone, never because it is
+ * full.
+ */
+export function getSlotDisplayState(slot: BookingAvailabilitySlot): SlotDisplayState {
+  if (slot.is_available) return "available";
+  if (slot.available_capacity <= 0) return "full";
+  return "past";
+}
 
 /**
  * Calculates selectable dates within the organization's horizon and operating days.
