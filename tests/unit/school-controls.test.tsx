@@ -2,6 +2,7 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 vi.mock("@/lib/school/actions", () => ({ manageSchool: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 import { ClassControls } from "@/components/school/forms";
 import { schoolFixture } from "./school-fixture";
 
@@ -28,6 +29,14 @@ describe("attendance control states", () => {
     expect(screen.getByRole("button", { name: /Stop new check-ins|Close attendance/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Revoke class QR" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /checkout/i })).toBeNull();
+    // No location pin on this session, so there is nothing to re-centre.
+    expect(screen.queryByRole("button", { name: /Re-centre/ })).toBeNull();
+
+    session.location_lat = 6.5244;
+    session.location_lng = 3.3792;
+    session.location_accuracy_meters = 250;
+    view.rerender(<ClassControls session={session} />);
+    expect(screen.getByRole("button", { name: /Re-centre class location/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Close class|End session/ }));
     expect(screen.getByRole("button", { name: /Close class|Confirm end session/ })).toBeTruthy();

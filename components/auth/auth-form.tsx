@@ -425,6 +425,20 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
     setMethod("password");
   }
 
+  function editEmail() {
+    if (busy) return;
+    setStep("start");
+    setCode("");
+    setError("");
+    // The identifier stays in its field so a typo can be corrected and a
+    // new code sent to the right address; every other field Start over
+    // preserved (names, username, password) is preserved the same way. A
+    // sign-in code lands back on the code method so the corrected address
+    // can request a fresh code directly; the other flows return to the
+    // password method, where the Forgot password action lives.
+    setMethod(step === "verify" && mode === "sign-in" ? "code" : "password");
+  }
+
   async function authenticateWithGoogle() {
     if (busy || socialBusy) return;
     setSocialBusy(true);
@@ -453,6 +467,17 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
 
   const missing = signUp.missingFields ?? [];
   const secondFactors = signIn.supportedSecondFactors ?? [];
+  // The address an email second factor was sent to, as far as the form can
+  // know it: the identifier when the user signed in with an email address,
+  // otherwise the masked identifier Clerk reports for the email code
+  // factor (the only source after a page reload resumes at this step).
+  const emailCodeFactor = secondFactors.find((factor) => factor.strategy === "email_code");
+  const secondFactorEmail =
+    mode === "sign-in" && isValidAuthEmail(normalizeAuthEmail(identifier))
+      ? normalizeAuthEmail(identifier)
+      : emailCodeFactor && "safeIdentifier" in emailCodeFactor
+        ? emailCodeFactor.safeIdentifier
+        : "";
 
   const headings: Record<Step, { title: string; sub: React.ReactNode }> = {
     start:
@@ -684,6 +709,9 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
 
           {step === "verify" || step === "reset-code" ? (
             <div className={styles.codeBlock}>
+              <p className={styles.codeDestination}>
+                Code sent to <strong>{identifier}</strong>
+              </p>
               <label className={styles.label} htmlFor="auth-code">Verification code</label>
               <input
                 id="auth-code"
@@ -726,6 +754,11 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
                     </button>
                   ) : null}
                 </div>
+              ) : null}
+              {mfaStrategy === "email_code" && secondFactorEmail ? (
+                <p className={styles.codeDestination}>
+                  Code sent to <strong>{secondFactorEmail}</strong>
+                </p>
               ) : null}
               <label className={styles.label} htmlFor="auth-mfa-code">
                 {mfaStrategy === "totp" ? "Authenticator code" : mfaStrategy === "backup_code" ? "Backup code" : "Verification code"}
@@ -781,9 +814,15 @@ function AuthFormInner({ mode }: { mode: "sign-in" | "sign-up" }) {
               Resend code
             </button>
           ) : null}
-          <button type="button" disabled={busy} onClick={restart}>
-            Start over
-          </button>
+          {step === "complete-profile" ? (
+            <button type="button" disabled={busy} onClick={restart}>
+              Start over
+            </button>
+          ) : mfaStrategy === "email_code" || step !== "second-factor" ? (
+            <button type="button" disabled={busy} onClick={editEmail}>
+              Edit email
+            </button>
+          ) : null}
         </div>
       ) : null}
 

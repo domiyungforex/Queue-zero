@@ -35,6 +35,7 @@ export function assessAttendanceLocation(input: {
   sessionLatitude?: number | null;
   sessionLongitude?: number | null;
   radiusMeters?: number | null;
+  sessionAccuracyMeters?: number | null;
   latitude?: number | null;
   longitude?: number | null;
   accuracyMeters?: number | null;
@@ -53,6 +54,9 @@ export function assessAttendanceLocation(input: {
   if (input.accuracyMeters != null && (!Number.isFinite(input.accuracyMeters) || input.accuracyMeters < 0 || input.accuracyMeters > 100_000)) {
     return { status: "INVALID", verified: false, distanceMeters: null, message: "The location accuracy reading was not valid. Try again." };
   }
+  if (input.sessionAccuracyMeters != null && (!Number.isFinite(input.sessionAccuracyMeters) || input.sessionAccuracyMeters < 0 || input.sessionAccuracyMeters > 100_000)) {
+    return { status: "INVALID", verified: false, distanceMeters: null, message: "The location accuracy reading was not valid. Try again." };
+  }
   if (!required || input.sessionLatitude == null || input.sessionLongitude == null) {
     return { status: "CAPTURED", verified: false, distanceMeters: null, message: "Location captured. This session has no attendance zone to compare against." };
   }
@@ -67,13 +71,16 @@ export function assessAttendanceLocation(input: {
       message: `GPS accuracy is too low (±${Math.round(accuracy)} m) to confirm the attendance zone. Move outdoors and try again.`,
     };
   }
-  // Credit the fix's own accuracy: the student's true position may be as close
-  // as distance - accuracy, so a drifting fix taken at the class location still
-  // counts as inside instead of failing on the raw point alone.
-  const nearestPossible = distance - (accuracy ?? 0);
+  // Credit both accuracy readings: the student's true position may be as
+  // close as distance - accuracy, and the class pin itself may sit up to its
+  // own capture accuracy away from the lecturer's true position, so a bad
+  // pin taken when the session opened cannot fail every check-in on its own.
+  const sessionAccuracy = input.sessionAccuracyMeters ?? null;
+  const nearestPossible = distance - (accuracy ?? 0) - (sessionAccuracy ?? 0);
   if (nearestPossible <= radius) {
     const accuracyText = accuracy == null ? "" : `, ±${Math.round(accuracy)} m`;
-    return { status: "WITHIN_RADIUS", verified: true, distanceMeters: distance, message: `Inside the attendance zone (${distance} m from the class location${accuracyText}). This is a GPS reading, not proof of presence by itself.` };
+    const sessionText = sessionAccuracy == null || sessionAccuracy <= 0 ? "" : ` The class pin was captured with ±${Math.round(sessionAccuracy)} m accuracy, which counts toward the zone.`;
+    return { status: "WITHIN_RADIUS", verified: true, distanceMeters: distance, message: `Inside the attendance zone (${distance} m from the class location${accuracyText}).${sessionText} This is a GPS reading, not proof of presence by itself.` };
   }
   if (accuracy != null && accuracy > radius) {
     // The accuracy circle cannot reach the zone, but a reading this imprecise

@@ -130,4 +130,70 @@ describe("attendance location", () => {
   it("explains a denied permission", () => {
     expect(geolocationFailureMessage(1)).toMatch(/denied/i);
   });
+
+  it("accepts a good fix against a pin captured with a good accuracy", () => {
+    const result = assessAttendanceLocation({
+      sessionLatitude: 6.5244,
+      sessionLongitude: 3.3792,
+      radiusMeters: 200,
+      sessionAccuracyMeters: 12,
+      latitude: 6.52445,
+      longitude: 3.3792,
+      accuracyMeters: 15,
+    });
+    expect(result.status).toBe("WITHIN_RADIUS");
+    expect(result.verified).toBe(true);
+  });
+
+  it("credits a drifting pin so a student at the true location is inside", () => {
+    // The pin point sits about 258 m from where the student actually is, but
+    // the pin was captured with ±250 m accuracy, so the lecturer may have
+    // been standing exactly where the student is. Without the pin credit the
+    // same reading falls outside the 200 m radius.
+    const base = {
+      sessionLatitude: 6.813912,
+      sessionLongitude: 3.105109,
+      radiusMeters: 200,
+      latitude: 6.81623,
+      longitude: 3.105109,
+      accuracyMeters: 15,
+    };
+    const withoutPinCredit = assessAttendanceLocation(base);
+    expect(withoutPinCredit.status).toBe("OUTSIDE_RADIUS");
+    expect(withoutPinCredit.verified).toBe(false);
+
+    const result = assessAttendanceLocation({ ...base, sessionAccuracyMeters: 250 });
+    expect(result.status).toBe("WITHIN_RADIUS");
+    expect(result.verified).toBe(true);
+    expect(result.distanceMeters).toBeGreaterThan(200);
+    expect(result.message).toMatch(/class pin was captured with ±250 m accuracy/i);
+  });
+
+  it("still rejects a genuinely far student when the pin accuracy is credited", () => {
+    const result = assessAttendanceLocation({
+      sessionLatitude: 6.5244,
+      sessionLongitude: 3.3792,
+      radiusMeters: 200,
+      sessionAccuracyMeters: 250,
+      latitude: 6.5334,
+      longitude: 3.3792,
+      accuracyMeters: 10,
+    });
+    expect(result.status).toBe("OUTSIDE_RADIUS");
+    expect(result.verified).toBe(false);
+  });
+
+  it("rejects an invalid pin accuracy reading", () => {
+    const result = assessAttendanceLocation({
+      sessionLatitude: 6.5244,
+      sessionLongitude: 3.3792,
+      radiusMeters: 200,
+      sessionAccuracyMeters: -5,
+      latitude: 6.52445,
+      longitude: 3.3792,
+      accuracyMeters: 15,
+    });
+    expect(result.status).toBe("INVALID");
+    expect(result.verified).toBe(false);
+  });
 });

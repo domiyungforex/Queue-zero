@@ -20,6 +20,7 @@ type Session = {
   latitude: number | null;
   longitude: number | null;
   radiusMeters: number | null;
+  sessionAccuracyMeters: number | null;
 };
 type Profile = {
   ticket: string;
@@ -127,6 +128,7 @@ export function StudentCheckIn({ organizationId, institution }: { organizationId
       sessionLatitude: selected.latitude,
       sessionLongitude: selected.longitude,
       radiusMeters: selected.radiusMeters,
+      sessionAccuracyMeters: selected.sessionAccuracyMeters,
       latitude: gps.latitude,
       longitude: gps.longitude,
       accuracyMeters: gps.accuracy,

@@ -8,6 +8,7 @@ import { ExpiredAttendanceQr, validateAttendanceToken } from "@/lib/qr/validatio
 import { attendanceDeviceHash, attendanceNetworkHash } from "./device";
 import { decideStudentAccess } from "./access";
 import { registerStudent } from "./registration";
+import { attendanceRpcErrorResult } from "./attendance-errors";
 
 const resultSchema = z.object({
   ok: z.boolean(),
@@ -245,16 +246,17 @@ export async function recordAttendance(input: unknown): Promise<ScanResult> {
     }
 
     if (attendRes.error) {
-      if (process.env.NODE_ENV !== "production") {
-        console.warn("Attendance record failed", { code: attendRes.error.code, message: attendRes.error.message });
-      }
-      if (sentLocation && (attendRes.error.code === "PGRST202" || attendRes.error.message?.includes("schema cache"))) {
-        return { ok: false, status: "UNAVAILABLE", message: "Your location was read, but attendance could not store it. Attendance was not recorded." };
-      }
-      if (attendRes.error.code === "22023") {
-        return { ok: false, status: "INVALID", message: attendRes.error.message || "Attendance is closed or details are invalid." };
-      }
-      return { ok: false, status: "UNAVAILABLE", message: "Attendance could not be recorded. Check your connection and try again." };
+      // Log the real error in every environment: while this only logged
+      // outside production, genuine failures in live classes left no trace
+      // to diagnose. Code and message only, never student details or photo
+      // data; constraint values travel in the error's details field, which
+      // is deliberately not logged.
+      console.error("Attendance record failed", {
+        code: attendRes.error.code ?? "UNKNOWN",
+        message: (attendRes.error.message ?? "").replace(/\s+/g, " ").slice(0, 300),
+      });
+      const mapped = attendanceRpcErrorResult(attendRes.error, { sentLocation });
+      return { ok: false, status: mapped.status, message: mapped.message };
     }
     const rawData = Array.isArray(attendRes.data) ? attendRes.data[0] : attendRes.data;
     const result = resultSchema.safeParse(rawData);
@@ -265,6 +267,10 @@ export async function recordAttendance(input: unknown): Promise<ScanResult> {
     return { ok: false, status: "UNAVAILABLE", message: fallbackMessage };
   } catch (error) {
     if (error instanceof ExpiredAttendanceQr) return { ok: false, status: "CLOSED", expired: true, message: "Attendance for this class is closed." };
-    return { ok: false, status: "UNAVAILABLE", message: "Attendance could not be confirmed. Check your connection and try again." };
+    console.error("Attendance record threw", {
+      name: error instanceof Error ? error.name : "Unknown",
+      message: (error instanceof Error ? error.message : "").replace(/\s+/g, " ").slice(0, 300),
+    });
+    return { ok: false, status: "UNAVAILABLE", message: "Attendance could not be confirmed. Please try again, and tell your lecturer if it keeps happening." };
   }
 }

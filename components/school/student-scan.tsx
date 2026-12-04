@@ -47,6 +47,7 @@ export type PublicClass = {
   location_lat?: number | null;
   location_lng?: number | null;
   geofence_radius_meters?: number | null;
+  location_accuracy_meters?: number | null;
   open: boolean;
 };
 
@@ -151,6 +152,7 @@ export function StudentScan({
         sessionLatitude: classInfo.location_lat,
         sessionLongitude: classInfo.location_lng,
         radiusMeters: classInfo.geofence_radius_meters,
+        sessionAccuracyMeters: classInfo.location_accuracy_meters,
         latitude: fix.latitude,
         longitude: fix.longitude,
         accuracyMeters: fix.accuracy,
@@ -194,7 +196,7 @@ export function StudentScan({
           message: err instanceof Error ? err.message : geolocationFailureMessage(code),
         });
       });
-  }, [classInfo.location_lat, classInfo.location_lng, classInfo.geofence_radius_meters]);
+  }, [classInfo.location_lat, classInfo.location_lng, classInfo.geofence_radius_meters, classInfo.location_accuracy_meters]);
 
   // Auto trigger location if required and idle — deferred to avoid setState-in-effect
   useEffect(() => {

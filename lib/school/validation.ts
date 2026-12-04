@@ -26,8 +26,16 @@ export const schoolInputSchema = z.discriminatedUnion("action", [
     location_lat: z.coerce.number({ message: "Latitude must be a valid number" }).min(-90, "Latitude must be between -90 and 90").max(90, "Latitude must be between -90 and 90").nullable().optional(),
     location_lng: z.coerce.number({ message: "Longitude must be a valid number" }).min(-180, "Longitude must be between -180 and 180").max(180, "Longitude must be between -180 and 180").nullable().optional(),
     geofence_radius_meters: z.coerce.number({ message: "Radius must be a number" }).int("Radius must be a whole number").min(10, "Radius must be at least 10 meters").max(5000, "Radius cannot exceed 5000 meters").nullable().optional(),
+    location_accuracy_meters: z.coerce.number({ message: "Location accuracy must be a number" }).min(0, "Location accuracy cannot be negative").max(100000, "Location accuracy is too large").nullable().optional(),
   }),
   z.object({ action: z.enum(["open", "close_arrival", "finish", "revoke_qr"]), class_id: z.uuid() }),
+  z.object({
+    action: z.literal("recentre"),
+    class_id: z.uuid(),
+    location_lat: z.coerce.number({ message: "Latitude must be a valid number" }).min(-90, "Latitude must be between -90 and 90").max(90, "Latitude must be between -90 and 90"),
+    location_lng: z.coerce.number({ message: "Longitude must be a valid number" }).min(-180, "Longitude must be between -180 and 180").max(180, "Longitude must be between -180 and 180"),
+    location_accuracy_meters: z.coerce.number({ message: "Location accuracy must be a number" }).min(0, "Location accuracy cannot be negative").max(100000, "Location accuracy is too large").nullable().optional(),
+  }),
   z.object({ action: z.literal("resolve_flag"), flag_id: z.uuid(), resolution: z.string().trim().min(5).max(500) }),
 ]).refine(value => value.action !== "class" || ((!value.planned_ends_at || Date.parse(value.planned_ends_at) > Date.parse(value.starts_at)) && Date.parse(value.attendance_closes_at) > Date.parse(value.starts_at) && (!value.planned_ends_at || Date.parse(value.attendance_closes_at) <= Date.parse(value.planned_ends_at))), { message: "Attendance close and planned end must follow class start." });
 
