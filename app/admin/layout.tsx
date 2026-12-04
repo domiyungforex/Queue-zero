@@ -25,6 +25,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       </aside>
       <div className={styles.content}>
         <div className={styles.topbar}>
+          <span className={styles.topbarBrand}>
+            <span className={styles.topbarMark} aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                <path d="M4 12.5 9.5 18 20 6.5" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            Turnmark
+          </span>
           <span className={styles.topbarTitle}>Platform Admin</span>
           <div className={styles.topbarRight}>
             <span className={styles.topbarEmail}>{admin.email}</span>

@@ -23,6 +23,45 @@ import styles from "./admin.module.css";
 
 export const dynamic = "force-dynamic";
 
+/** Whole percent for a ring, using the same rounding as formatAdminPercent. */
+function percentOf(part: number, whole: number): number | null {
+  if (!whole || whole <= 0) return null;
+  return Math.round((part / whole) * 100);
+}
+
+/**
+ * Coral gradient progress ring for a ratio metric. Presentation only: the
+ * percent is the same figure the card text reports, and a null percent
+ * renders an empty ring with a dash, matching the failed-load state.
+ */
+function MetricRing({ percent, gradientId }: { percent: number | null; gradientId: string }) {
+  const radius = 40;
+  const circumference = 2 * Math.PI * radius;
+  const filled = percent === null ? 0 : (Math.min(100, Math.max(0, percent)) / 100) * circumference;
+  return (
+    <div className={styles.ringWrap} aria-hidden="true">
+      <svg className={styles.ring} viewBox="0 0 100 100">
+        <defs>
+          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#ff6b2b" />
+            <stop offset="100%" stopColor="#ff4765" />
+          </linearGradient>
+        </defs>
+        <circle className={styles.ringTrack} cx="50" cy="50" r={radius} />
+        <circle
+          className={styles.ringValue}
+          cx="50"
+          cy="50"
+          r={radius}
+          stroke={`url(#${gradientId})`}
+          strokeDasharray={`${filled} ${circumference}`}
+        />
+      </svg>
+      <span className={styles.ringText}>{percent === null ? "—" : `${percent}%`}</span>
+    </div>
+  );
+}
+
 export default async function AdminOverviewPage() {
   const [overview, metrics] = await Promise.all([getOverviewV2(), getPrimaryMetrics()]);
   const counts = overview.counts;
@@ -105,6 +144,10 @@ export default async function AdminOverviewPage() {
       >
         <div className={styles.cards}>
           <div className={styles.card}>
+            <MetricRing
+              percent={metrics.onboarding ? percentOf(metrics.onboarding.activated, metrics.onboarding.created) : null}
+              gradientId="metricRingOnboarding"
+            />
             <p className={styles.cardLabel}>Onboarding conversion, last 30 days</p>
             <p className={styles.cardValue}>
               {metrics.onboarding
@@ -127,6 +170,10 @@ export default async function AdminOverviewPage() {
             </p>
           </div>
           <div className={styles.card}>
+            <MetricRing
+              percent={metrics.retention ? percentOf(metrics.retention.returned, metrics.retention.activeEarlier) : null}
+              gradientId="metricRingRetention"
+            />
             <p className={styles.cardLabel}>Organisational retention, weekly</p>
             <p className={styles.cardValue}>
               {metrics.retention

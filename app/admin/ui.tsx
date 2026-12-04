@@ -57,12 +57,14 @@ export function StatCards({ items, label }: { items: Array<StatCardItem>; label:
     <section className={styles.cards} aria-label={label}>
       {items.map((item) => (
         <div key={item.label} className={styles.card}>
-          {item.icon ? (
-            <div className={styles.cardIcon} aria-hidden="true">
-              {item.icon}
-            </div>
-          ) : null}
-          <p className={styles.cardLabel}>{item.label}</p>
+          <div className={styles.cardHead}>
+            {item.icon ? (
+              <span className={styles.cardIcon} aria-hidden="true">
+                {item.icon}
+              </span>
+            ) : null}
+            <p className={styles.cardLabel}>{item.label}</p>
+          </div>
           <p className={styles.cardValue}>
             {item.countUp ? (
               <CountUp to={item.countUp.to} kind={item.countUp.kind} currency={item.countUp.currency} />
