@@ -2,10 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import type { TurnmarkAsset } from "@/lib/brand/assets";
+import { CountUp } from "@/components/ui/count-up";
 import styles from "./dashboard-primitives.module.css";
 
 export function DashboardKpiCard({ icon: Icon, value, label, color, soft }: { icon: LucideIcon; value: string | number; label: string; color: string; soft: string }) {
-  return <article className={styles.kpi} style={{ "--kpi-color": color, "--kpi-soft": soft } as React.CSSProperties}><span className={styles.kpiIcon}><Icon size={17} aria-hidden="true" /></span><strong>{value}</strong><p>{label}</p></article>;
+  return <article className={styles.kpi} style={{ "--kpi-color": color, "--kpi-soft": soft } as React.CSSProperties}><span className={styles.kpiIcon}><Icon size={17} aria-hidden="true" /></span><strong>{typeof value === "number" ? <CountUp value={value} /> : value}</strong><p>{label}</p></article>;
 }
 export function DashboardSection({ title, href, linkLabel = "View all", children, className = "" }: { title: string; href?: string; linkLabel?: string; children: React.ReactNode; className?: string }) {
   return <section className={`${styles.section} ${className}`}><header className={styles.sectionHeader}><h2>{title}</h2>{href ? <Link href={href}>{linkLabel}</Link> : null}</header><div className={styles.sectionBody}>{children}</div></section>;

@@ -27,7 +27,7 @@ export function PublicQueueView({ queue }: { queue: PublicQueue }) {
       {queue.description && <p className="mt-3 whitespace-pre-wrap break-words leading-relaxed text-muted">{queue.description}</p>}
     </div>
     <section aria-label="Current queue" className="mt-7 rounded-2xl border border-black/10 bg-white p-6">
-      <p className="break-all text-5xl font-semibold tracking-tight tabular-nums">{queue.waiting_count.toLocaleString("en")}</p>
+      <p className="break-all text-5xl font-semibold tracking-tight tabular-nums"><span className="tm-flip" key={queue.waiting_count}>{queue.waiting_count.toLocaleString("en")}</span></p>
       <p className="mt-2 text-muted">{queue.waiting_count === 1 ? "person currently waiting" : "people currently waiting"}</p>
       <div className="mt-6 border-t border-black/10 pt-5">
         <h2 className="text-sm font-medium text-muted">Estimated wait</h2>
