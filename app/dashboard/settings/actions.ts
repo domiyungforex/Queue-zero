@@ -42,6 +42,12 @@ export async function revokeTeamInvitation(_previous: FormResult, form: FormData
   }
 }
 
+export async function savePhoneAlerts(_previous:FormResult,form:FormData):Promise<FormResult>{
+ const m=await requireBusinessManager();const input=z.object({smsOnCall:z.boolean(),flashOnCall:z.boolean()}).safeParse({smsOnCall:form.get('smsOnCall')==='on',flashOnCall:form.get('flashOnCall')==='on'});
+ if(!input.success)return {ok:false,message:'Choose your phone alert settings and try again.'};
+ try{const db=await createUserSupabaseClient();const {error}=await db.rpc('save_phone_alert_settings',{p_business_id:m.businessId,p_sms_on_call:input.data.smsOnCall,p_flash_on_call:input.data.flashOnCall});if(error)return {ok:false,message:error.code==='42501'?'You no longer have permission to change these settings.':'Could not save your phone alert settings. Please try again.'};revalidatePath('/dashboard/settings');return {ok:true,message:'Phone alert settings saved.'}}
+ catch(e){unstable_rethrow(e);return {ok:false,message:'Could not save your phone alert settings. Please try again.'}}
+}
 export async function saveOrganizationMode(_previous:FormResult,form:FormData):Promise<FormResult>{
  const membership=await requireBusinessOwner();const mode=z.enum(['BUSINESS','SCHOOL','HYBRID']).safeParse(form.get('mode'));
  if(!mode.success)return {ok:false,message:'Choose how you will use TuRnMaRk.'};

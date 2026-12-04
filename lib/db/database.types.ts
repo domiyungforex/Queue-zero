@@ -772,6 +772,7 @@ export type Database = {
                     "attendance_security_mode": string;
                     "country_code": string;
                     "created_at": string;
+                    "flash_on_call": boolean;
                     "id": string;
                     "industry": string;
                     "institution_type": string | null;
@@ -784,6 +785,7 @@ export type Database = {
                     "owner_user_id": string;
                     "professional_category": Database["public"]['Enums']["professional_category"] | null;
                     "slug": string;
+                    "sms_on_call": boolean;
                     "subscription_tier": Database["public"]['Enums']["subscription_plan"];
                     "timezone": string;
                     "updated_at": string;
@@ -793,6 +795,7 @@ export type Database = {
                     "attendance_security_mode"?: string;
                     "country_code": string;
                     "created_at"?: string;
+                    "flash_on_call"?: boolean;
                     "id"?: string;
                     "industry": string;
                     "institution_type"?: string | null;
@@ -805,6 +808,7 @@ export type Database = {
                     "owner_user_id": string;
                     "professional_category"?: Database["public"]['Enums']["professional_category"] | null;
                     "slug": string;
+                    "sms_on_call"?: boolean;
                     "subscription_tier"?: Database["public"]['Enums']["subscription_plan"];
                     "timezone"?: string;
                     "updated_at"?: string;
@@ -814,6 +818,7 @@ export type Database = {
                     "attendance_security_mode"?: string;
                     "country_code"?: string;
                     "created_at"?: string;
+                    "flash_on_call"?: boolean;
                     "id"?: string;
                     "industry"?: string;
                     "institution_type"?: string | null;
@@ -826,6 +831,7 @@ export type Database = {
                     "owner_user_id"?: string;
                     "professional_category"?: Database["public"]['Enums']["professional_category"] | null;
                     "slug"?: string;
+                    "sms_on_call"?: boolean;
                     "subscription_tier"?: Database["public"]['Enums']["subscription_plan"];
                     "timezone"?: string;
                     "updated_at"?: string;
@@ -2121,6 +2127,52 @@ export type Database = {
                     }
                 ];
             };
+            "queue_walk_in_requests": {
+                Row: {
+                    "created_at": string;
+                    "id": string;
+                    "queue_id": string;
+                    "ticket_id": string;
+                };
+                Insert: {
+                    "created_at"?: string;
+                    "id": string;
+                    "queue_id": string;
+                    "ticket_id": string;
+                };
+                Update: {
+                    "created_at"?: string;
+                    "id"?: string;
+                    "queue_id"?: string;
+                    "ticket_id"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "queue_walk_in_requests_queue_id_fkey";
+                        columns: [
+                            "queue_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "queues";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "queue_walk_in_requests_ticket_id_queue_id_fkey";
+                        columns: [
+                            "ticket_id",
+                            "queue_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "tickets";
+                        referencedColumns: [
+                            "id",
+                            "queue_id"
+                        ];
+                    }
+                ];
+            };
             "queues": {
                 Row: {
                     "allow_phone": boolean;
@@ -2549,12 +2601,13 @@ export type Database = {
             };
             "tickets": {
                 Row: {
+                    "assistance_priority": boolean;
                     "called_at": string | null;
                     "cancelled_at": string | null;
                     "completed_at": string | null;
                     "created_at": string;
                     "customer_key": string | null;
-                    "customer_name": string;
+                    "customer_name": string | null;
                     "display_number": string;
                     "estimated_wait_seconds": number;
                     "id": string;
@@ -2565,16 +2618,18 @@ export type Database = {
                     "queue_id": string;
                     "sequence_number": number;
                     "service_date": string;
+                    "source": string;
                     "status": Database["public"]['Enums']["ticket_status"];
                     "updated_at": string;
                 };
                 Insert: {
+                    "assistance_priority"?: boolean;
                     "called_at"?: string | null;
                     "cancelled_at"?: string | null;
                     "completed_at"?: string | null;
                     "created_at"?: string;
                     "customer_key"?: string | null;
-                    "customer_name": string;
+                    "customer_name"?: string | null;
                     "display_number": string;
                     "estimated_wait_seconds"?: number;
                     "id"?: string;
@@ -2585,16 +2640,18 @@ export type Database = {
                     "queue_id": string;
                     "sequence_number": number;
                     "service_date": string;
+                    "source"?: string;
                     "status"?: Database["public"]['Enums']["ticket_status"];
                     "updated_at"?: string;
                 };
                 Update: {
+                    "assistance_priority"?: boolean;
                     "called_at"?: string | null;
                     "cancelled_at"?: string | null;
                     "completed_at"?: string | null;
                     "created_at"?: string;
                     "customer_key"?: string | null;
-                    "customer_name"?: string;
+                    "customer_name"?: string | null;
                     "display_number"?: string;
                     "estimated_wait_seconds"?: number;
                     "id"?: string;
@@ -2605,6 +2662,7 @@ export type Database = {
                     "queue_id"?: string;
                     "sequence_number"?: number;
                     "service_date"?: string;
+                    "source"?: string;
                     "status"?: Database["public"]['Enums']["ticket_status"];
                     "updated_at"?: string;
                 };
@@ -2877,6 +2935,26 @@ export type Database = {
                     "p_date"?: string | null;
                 };
                 Returns: Json;
+            };
+            "add_walk_in_ticket": {
+                Args: {
+                    "p_assistance_priority": boolean;
+                    "p_customer_name": string | null;
+                    "p_phone": string | null;
+                    "p_queue_id": string;
+                    "p_request_id": string;
+                };
+                Returns: {
+                    "business_name": string;
+                    "customer_name": string | null;
+                    "display_number": string;
+                    "joined_at": string;
+                    "people_ahead": number;
+                    "public_token": string;
+                    "queue_name": string;
+                    "service_name": string;
+                    "ticket_id": string;
+                }[];
             };
             "business_metrics": {
                 Args: {
@@ -3354,6 +3432,14 @@ export type Database = {
                 };
                 Returns: undefined;
             };
+            "save_phone_alert_settings": {
+                Args: {
+                    "p_business_id": string;
+                    "p_flash_on_call": boolean;
+                    "p_sms_on_call": boolean;
+                };
+                Returns: undefined;
+            };
             "save_business": {
                 Args: {
                     "p_business_id": string;
@@ -3618,7 +3704,7 @@ export type Database = {
         Enums: {
             "attendance_status": "PRESENT" | "LATE" | "ABSENT" | "EARLY_LEAVE" | "INCOMPLETE" | "EXCUSED" | "FLAGGED";
             "business_role": "owner" | "admin" | "staff" | "lecturer" | "student";
-            "notification_channel": "web_push" | "sms" | "whatsapp";
+            "notification_channel": "web_push" | "sms" | "whatsapp" | "flash_call";
             "notification_status": "pending" | "sent" | "failed" | "skipped";
             "notification_type": "almost_your_turn" | "your_turn" | "queue_paused";
             "organization_mode": "BUSINESS" | "SCHOOL" | "HYBRID";
@@ -3693,7 +3779,8 @@ export type CompositeTypes<PublicCompositeTypeNameOrOptions extends keyof Defaul
 export const Constants = {
     "public": {
         Enums: {
-            "attendance_status": ["PRESENT", "LATE", "ABSENT", "EARLY_LEAVE", "INCOMPLETE", "EXCUSED", "FLAGGED"], "business_role": ["owner", "admin", "staff", "lecturer", "student"], "notification_channel": ["web_push", "sms", "whatsapp"], "notification_status": ["pending", "sent", "failed", "skipped"], "notification_type": ["almost_your_turn", "your_turn", "queue_paused"], "organization_mode": ["BUSINESS", "SCHOOL", "HYBRID"], "organization_type": ["UNIVERSITY_SCHOOL", "HOSPITAL_CLINIC", "BANK_FINANCIAL", "SALON_BARBERSHOP", "GOVERNMENT_OFFICE", "COMPANY_OTHER"], "organization_verification_status": ["UNVERIFIED", "PENDING", "VERIFIED", "REJECTED"], "person_type": ["CUSTOMER", "STUDENT", "EMPLOYEE", "VISITOR", "GUEST"], "professional_category": ["LECTURER_TEACHER", "DOCTOR", "NURSE", "BANKER", "BARBER_STYLIST", "CONSULTANT", "OTHER_PROFESSIONAL"], "queue_status": ["open", "paused", "closed"], "session_status": ["DRAFT", "SCHEDULED", "OPEN", "PAUSED", "CLOSED", "COMPLETED"], "session_type": ["QUEUE", "CLASS", "VISIT", "APPOINTMENT", "EVENT", "SHIFT"], "subscription_plan": ["FREE", "STARTER", "BUSINESS"], "subscription_status": ["pending", "active", "past_due", "cancelled", "expired"], "ticket_actor_type": ["customer", "staff", "system"], "ticket_event_type": ["joined", "called", "recalled", "completed", "no_show", "cancelled"], "ticket_status": ["waiting", "serving", "completed", "no_show", "cancelled"], "workspace_ownership": ["ORGANIZATION", "INDIVIDUAL"]
+            "attendance_status": ["PRESENT", "LATE", "ABSENT", "EARLY_LEAVE", "INCOMPLETE", "EXCUSED", "FLAGGED"], "business_role": ["owner", "admin", "staff", "lecturer", "student"], "notification_channel": ["web_push", "flash_call",
+                    "sms", "whatsapp"], "notification_status": ["pending", "sent", "failed", "skipped"], "notification_type": ["almost_your_turn", "your_turn", "queue_paused"], "organization_mode": ["BUSINESS", "SCHOOL", "HYBRID"], "organization_type": ["UNIVERSITY_SCHOOL", "HOSPITAL_CLINIC", "BANK_FINANCIAL", "SALON_BARBERSHOP", "GOVERNMENT_OFFICE", "COMPANY_OTHER"], "organization_verification_status": ["UNVERIFIED", "PENDING", "VERIFIED", "REJECTED"], "person_type": ["CUSTOMER", "STUDENT", "EMPLOYEE", "VISITOR", "GUEST"], "professional_category": ["LECTURER_TEACHER", "DOCTOR", "NURSE", "BANKER", "BARBER_STYLIST", "CONSULTANT", "OTHER_PROFESSIONAL"], "queue_status": ["open", "paused", "closed"], "session_status": ["DRAFT", "SCHEDULED", "OPEN", "PAUSED", "CLOSED", "COMPLETED"], "session_type": ["QUEUE", "CLASS", "VISIT", "APPOINTMENT", "EVENT", "SHIFT"], "subscription_plan": ["FREE", "STARTER", "BUSINESS"], "subscription_status": ["pending", "active", "past_due", "cancelled", "expired"], "ticket_actor_type": ["customer", "staff", "system"], "ticket_event_type": ["joined", "called", "recalled", "completed", "no_show", "cancelled"], "ticket_status": ["waiting", "serving", "completed", "no_show", "cancelled"], "workspace_ownership": ["ORGANIZATION", "INDIVIDUAL"]
         }
     }
 } as const;

@@ -795,6 +795,46 @@ dialog {
   .brand-loader-shimmer,.brand-loader-ticket,.brand-loader-pulse,.tm-fade-up,.list-skeleton-badge,.list-skeleton-lines span,.list-skeleton-tail,.submit-loading-title{animation:none}
   .brand-loader-pulse{opacity:0}
 }
+
+/* Assisted Mode: walk-in add, paper slip, staff-only markers, phone alerts. */
+.walk-in-open{white-space:nowrap}
+.walk-in-overlay{position:fixed;inset:0;z-index:60;background:rgba(15,17,46,.72);display:grid;place-items:center;padding:20px;overflow-y:auto}
+.walk-in-card{background:#fff;border:1px solid var(--qz-line,#d7dbea);border-radius:20px;padding:30px;max-width:460px;width:100%;position:relative}
+.walk-in-card h2{font-size:24px;font-weight:600;margin:6px 0 10px}
+.walk-in-card>p{font-size:13px;line-height:1.7;color:#68755d;margin-bottom:18px}
+.walk-in-field{display:block;font-size:13px;font-weight:600;margin-bottom:16px}
+.walk-in-field span{display:block;font-weight:400;font-size:11px;color:#7a7f96;margin:3px 0 7px}
+.walk-in-field input{width:100%;min-height:46px;border:1px solid #d7dbea;border-radius:10px;padding:10px 14px;font-size:15px;background:#fff}
+.walk-in-check{display:flex;gap:10px;align-items:flex-start;font-size:13px;font-weight:600;margin:6px 0 18px;cursor:pointer}
+.walk-in-check input{width:19px;height:19px;margin-top:1px;accent-color:var(--qz-indigo,#5965f2)}
+.walk-in-check small{display:block;font-weight:400;font-size:11px;color:#7a7f96;margin-top:2px}
+.walk-in-slip-card{background:#fff;border-radius:20px;padding:26px;max-width:420px;width:100%}
+.walk-in-slip{text-align:center;border:2px dashed #c9cede;border-radius:14px;padding:28px 20px 24px}
+.slip-business{font-size:17px;font-weight:700}
+.slip-service{font-size:12px;color:#68755d;margin-top:4px}
+.slip-label{font-size:11px;text-transform:uppercase;letter-spacing:2px;color:#7a7f96;margin-top:22px}
+.slip-number{font-size:clamp(72px,20vw,110px);line-height:1.05;font-weight:700;letter-spacing:-2px}
+.slip-name{font-size:17px;font-weight:600;margin-top:6px;overflow-wrap:anywhere}
+.slip-meta{font-size:12px;color:#68755d;margin-top:8px}
+.slip-note{font-size:12px;color:#68755d;margin-top:14px}
+.slip-actions{margin-top:20px;justify-content:center;flex-wrap:wrap}
+.ticket-tags{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.ticket-tag{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;padding:3px 8px;border-radius:999px;background:#eef0ff;color:#454fce;border:1px solid #c8ccff}
+.serving-tags{justify-content:center}
+.serving-card .ticket-tag{background:#ffffff22;color:#fff;border-color:#ffffff55}
+.phone-alerts{font-size:12px;font-weight:600;margin:0 auto 14px;max-width:340px;line-height:1.6}
+.phone-alerts-notice{display:flex;gap:14px;align-items:flex-start;justify-content:space-between}
+.phone-alerts-notice p{margin:0}
+.display-sound-button{display:inline-flex;align-items:center;gap:8px;border:1px solid #aeb5ff;background:transparent;color:#fff;border-radius:999px;padding:10px 18px;font-size:13px;font-weight:600;cursor:pointer}
+.settings-form-stack{display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.7}
+.settings-form-stack .button-primary{align-self:flex-start}
+@media print{
+  body *{visibility:hidden}
+  .walk-in-slip,.walk-in-slip *{visibility:visible}
+  .walk-in-slip{position:absolute;inset:0;border:none;border-radius:0}
+  .walk-in-overlay{position:absolute;background:#fff;padding:0}
+  .slip-actions{display:none}
+}
 /* TuRnMaRk motion system. Presentation only: every effect animates transform
    or opacity, in the existing brand palette, and the reduced-motion rule at
    the end of this section switches the whole system off. Stagger delays are

@@ -11,6 +11,8 @@ const metrics: BusinessMetrics = {
   serving: 1,
   joins: 8,
   joins_today: 3,
+  self_serve_joins: 6,
+  assisted_joins: 2,
   completed: 5,
   completed_today: 4,
   no_shows: 0,

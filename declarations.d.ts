@@ -104,4 +104,7 @@ declare module "lucide-react" {
   export const XCircle: LucideIcon;
   export const AlertTriangle: LucideIcon;
   export const Eye: LucideIcon;
+  export const Accessibility: LucideIcon;
+  export const PhoneCall: LucideIcon;
+  export const VolumeX: LucideIcon;
 }
