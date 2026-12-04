@@ -8,6 +8,7 @@ import { QueueQr } from "@/components/queue/queue-qr";
 import { formatServiceDuration } from "@/lib/queue/format";
 import { requireBusinessMembership } from "@/lib/business/membership";
 import { getManagedQueue } from "@/lib/queue/management";
+import { isPhoneAlertsConfigured } from "@/lib/notifications/phone";
 import { ExternalLink } from "lucide-react";
 import { QueueCreatedAnalytics } from "@/components/analytics/queue-created";
 import { Breadcrumbs } from "@/components/ui/flow";
@@ -33,7 +34,7 @@ export default async function QueueDetailsPage({ params, searchParams }: {
     <p className="mt-3 break-words text-muted">{queue.locations?.name ?? "Location unavailable"}</p>
     <p className="mt-2 break-words font-medium text-primary">{queue.service_name}</p>
     {queue.description && <p className="mt-4 max-w-2xl whitespace-pre-wrap break-words text-muted">{queue.description}</p>}
-    <StaffConsole initial={consoleState} manager={manager} />
+    <StaffConsole initial={consoleState} manager={manager} phoneAlertsConfigured={isPhoneAlertsConfigured()} />
     <dl className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">{[
       ["Typical service time", formatServiceDuration(queue.average_service_seconds)],
       ["Notification threshold", `${queue.warning_threshold} people ahead`],

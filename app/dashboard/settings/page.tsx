@@ -1,5 +1,7 @@
-import { Bell, Building2, ChevronDown, Clock3, GraduationCap, ShieldCheck } from "lucide-react";
+import { Bell, Building2, ChevronDown, Clock3, GraduationCap, PhoneCall, ShieldCheck } from "lucide-react";
 import { OrganizationModeForm } from "@/components/dashboard/organization-mode";
+import { PhoneAlertSettingsForm } from "@/components/business/phone-alert-settings";
+import { isPhoneAlertsConfigured } from "@/lib/notifications/phone";
 import { requireBusinessOwner } from "@/lib/business/membership";
 import { getBusinessDetails } from "@/lib/dashboard/data";
 import { BusinessSettingsForm } from "@/components/business/forms";
@@ -17,6 +19,7 @@ export default async function SettingsPage() {
           <details><summary><span className={styles.icon}><Building2 size={18} aria-hidden="true" /></span><span><strong>Profile information</strong><small>Name, workspace type and reporting timezone</small></span><ChevronDown size={17} aria-hidden="true" /></summary><div className={styles.disclosureBody}><BusinessSettingsForm business={business} /></div></details>
           <details><summary><span className={styles.icon}><GraduationCap size={18} aria-hidden="true" /></span><span><strong>Academic settings</strong><small>Classes, attendance and workspace modules</small></span><ChevronDown size={17} aria-hidden="true" /></summary><div className={styles.disclosureBody}><OrganizationModeForm mode={membership.organizationMode ?? "BUSINESS"} /></div></details>
           <div className={styles.settingsRow}><span className={styles.icon}><Clock3 size={18} aria-hidden="true" /></span><span><strong>Timezone</strong><small>{business.timezone}</small></span></div>
+          <details><summary><span className={styles.icon}><PhoneCall size={18} aria-hidden="true" /></span><span><strong>Phone alerts</strong><small>SMS and flash calls when a customer is called</small></span><ChevronDown size={17} aria-hidden="true" /></summary><div className={styles.disclosureBody}><PhoneAlertSettingsForm smsOnCall={business.sms_on_call} flashOnCall={business.flash_on_call} configured={isPhoneAlertsConfigured()} /></div></details>
           <div className={styles.settingsRow}><span className={styles.icon}><Bell size={18} aria-hidden="true" /></span><span><strong>Notifications</strong><small>Realtime workspace updates are available from the header bell.</small></span></div>
         </div></section>
       </div>
