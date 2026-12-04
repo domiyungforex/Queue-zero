@@ -181,3 +181,31 @@
 /* Footer rhythm: a clear rule above the columns and comfortable link targets. */
 .footer{padding-top:38px;border-top:1px solid var(--line)}
 .footer nav a{display:inline-flex;align-items:center;min-height:32px;padding:4px 2px}
+/* Motion pass: hero words rise one by one, a marquee strip scrolls under
+   the hero, and the card grids land with a spring stagger. Backwards fill
+   keeps the existing hover lift working after the entrance finishes. */
+.tmHeroWord{display:inline-block;opacity:0;animation:tmHeroWordIn .65s cubic-bezier(.2,.9,.25,1.18) forwards}
+@keyframes tmHeroWordIn{from{opacity:0;transform:translateY(.5em) rotate(2deg)}to{opacity:1;transform:translateY(0) rotate(0deg)}}
+.tmHeroVisual{animation:tmHeroRise .8s cubic-bezier(.2,.9,.25,1.15) .15s backwards}
+@keyframes tmHeroRise{from{opacity:0;transform:translateY(30px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+.tmCapabilityBar>span{animation:tmHeroRise .6s cubic-bezier(.2,.9,.25,1.18) backwards;animation-delay:.35s}
+.tmCapabilityBar>span:nth-child(2){animation-delay:.45s}
+.tmCapabilityBar>span:nth-child(3){animation-delay:.55s}
+.tmCapabilityBar>span:nth-child(4){animation-delay:.65s}
+.tmMarquee{overflow:hidden;border-block:1px solid var(--line);background:#fff;padding:14px 0}
+.tmMarqueeTrack{display:flex;width:max-content;animation:tmMarqueeScroll 26s linear infinite}
+.tmMarquee:hover .tmMarqueeTrack{animation-play-state:paused}
+.tmMarqueeChunk{display:flex;align-items:center}
+.tmMarqueeItem{display:inline-flex;align-items:center;gap:26px;padding-right:26px;font-size:12px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:#8a8f98;white-space:nowrap}
+.tmMarqueeItem:after{content:'';width:7px;height:7px;border-radius:50%;background:linear-gradient(135deg,#ff6b2b,#ff4765)}
+@keyframes tmMarqueeScroll{to{transform:translateX(-50%)}}
+.tmFeatureGrid>article,.tmStepGrid>article,.tmSolutionGrid>article{animation:tmCardRise .65s cubic-bezier(.2,.9,.25,1.18) backwards}
+.tmFeatureGrid>article:nth-child(2),.tmStepGrid>article:nth-child(2),.tmSolutionGrid>article:nth-child(2){animation-delay:.08s}
+.tmFeatureGrid>article:nth-child(3),.tmStepGrid>article:nth-child(3),.tmSolutionGrid>article:nth-child(3){animation-delay:.16s}
+.tmFeatureGrid>article:nth-child(4),.tmSolutionGrid>article:nth-child(4){animation-delay:.24s}
+@keyframes tmCardRise{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.tmPrimaryAction{background-size:175% 175%;background-position:10% 50%;transition:background-position .45s ease,transform .15s ease,box-shadow .2s ease}
+.tmPrimaryAction:hover{background-position:90% 50%}
+.tmPrimaryAction:active,.tmSecondaryAction:active{transform:scale(.96)}
+.tmSecondaryAction{transition:transform .15s ease,background .2s ease,border-color .2s ease}
+@media(prefers-reduced-motion:reduce){.tmHeroWord,.tmHeroVisual,.tmCapabilityBar>span,.tmFeatureGrid>article,.tmStepGrid>article,.tmSolutionGrid>article{animation:none;opacity:1}.tmMarqueeTrack{animation:none}}

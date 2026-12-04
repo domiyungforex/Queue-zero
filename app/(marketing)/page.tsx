@@ -35,7 +35,13 @@ export default function Home() {
         <section className={styles.tmHero} aria-labelledby="hero-title">
           <div className={styles.tmHeroCopy}>
             <p className={styles.tmPill}><span>NEW</span> Queues, attendance and supported appointments</p>
-            <h1 id="hero-title">People flow better with <em>TuRnMaRk.</em></h1>
+            <h1 id="hero-title">
+              <span className={styles.tmHeroWord} style={{ animationDelay: "0s" }}>People</span>{" "}
+              <span className={styles.tmHeroWord} style={{ animationDelay: "0.08s" }}>flow</span>{" "}
+              <span className={styles.tmHeroWord} style={{ animationDelay: "0.16s" }}>better</span>{" "}
+              <span className={styles.tmHeroWord} style={{ animationDelay: "0.24s" }}>with</span>{" "}
+              <em className={styles.tmHeroWord} style={{ animationDelay: "0.32s" }}>TuRnMaRk.</em>
+            </h1>
             <p>Simple, modern queue management that lets people scan, join, leave the line and return when they’re almost next.</p>
             <MarketingHeroActions />
             <p className={styles.tmAssurance}><Check size={15} aria-hidden="true" /> No download or customer account required.</p>
@@ -52,6 +58,18 @@ export default function Home() {
             <span><QrCode aria-hidden="true" /><strong>One scan</strong><small>Context-aware entry</small></span>
           </div>
         </section>
+
+        <div className={styles.tmMarquee} aria-hidden="true">
+          <div className={styles.tmMarqueeTrack}>
+            {[0, 1].map((copy) => (
+              <span key={copy} className={styles.tmMarqueeChunk}>
+                {["Schools", "Hospitals", "Banks", "Government", "Events", "Businesses"].map((place) => (
+                  <span key={place} className={styles.tmMarqueeItem}>{place}</span>
+                ))}
+              </span>
+            ))}
+          </div>
+        </div>
 
         <section className={styles.tmFeatureStrip} id="product" aria-labelledby="product-title">
           <div className={styles.tmSectionHeading}><p>BUILT FOR REAL-WORLD FLOW</p><h2 id="product-title">One platform. Specialized tools.</h2><span>Queues stay fast and focused. Attendance and supported appointments use the same trusted organization foundation.</span></div>
