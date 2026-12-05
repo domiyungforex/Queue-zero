@@ -105,6 +105,10 @@ export type AssistantIntent =
   | "scores_by_course"
   | "attendance_today"
   | "attendance_range"
+  | "attendance_session_count"
+  | "attendance_most_absent"
+  | "attendance_threshold"
+  | "semester_report"
   | "roster"
   | "create_test"
   | "create_homework"
@@ -129,10 +133,16 @@ export interface ParsedAssistantQuery {
   /** Free-text hint for picking one assignment (scores intent). */
   assignmentQuery: string | null;
   /** For attendance_range: which span to cover. */
-  rangeKind: "semester" | "custom" | null;
+  rangeKind: "semester" | "custom" | "today" | null;
   /** yyyy-mm-dd bounds for a custom range. */
   from: string | null;
   to: string | null;
+  /** For attendance_threshold: the attendance percentage asked about (1-100). */
+  thresholdPercent: number | null;
+  /** For attendance_threshold: at-or-above the percentage, or below it. */
+  thresholdDirection: "above" | "below" | null;
+  /** For attendance_session_count: which single class session to count. */
+  sessionScope: "today" | "last" | "date" | null;
   /** For create_test / create_homework: the topic to generate questions on. */
   topic: string | null;
   /** For create intents: how many questions the lecturer asked for (1–20). */
@@ -267,7 +277,7 @@ export function resolveAttendanceRange(
   parsed: ParsedAssistantQuery,
   now: Date,
 ): AssistantDateRange | null {
-  if (parsed.intent === "attendance_today") {
+  if (parsed.intent === "attendance_today" || parsed.rangeKind === "today") {
     const from = startOfDay(now);
     const to = new Date(from.getTime() + 24 * 60 * 60 * 1000);
     return { from, to, label: `today (${formatDay(now)})` };
@@ -369,6 +379,22 @@ function extractDifficulty(lower: string): ParsedAssistantQuery["difficulty"] {
   return null;
 }
 
+const ISO_DATE_IN_TEXT = /\b(\d{4}-\d{2}-\d{2})\b/g;
+
+/** Extract up to two ISO dates written in the message, in order. */
+function extractIsoDates(message: string): string[] {
+  return [...message.matchAll(ISO_DATE_IN_TEXT)].map((m) => m[1]);
+}
+
+/** The attendance percentage a threshold question names, e.g. "70%" or "70 percent". */
+function extractThresholdPercent(lower: string): number | null {
+  const match = lower.match(/(\d{1,3})\s?(?:%|percent\b)/);
+  if (!match) return null;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value < 1 || value > 100) return null;
+  return value;
+}
+
 /**
  * Deterministic fallback parser, used when the AI provider is not configured.
  * Covers the read query families and the create families with keyword rules;
@@ -377,17 +403,119 @@ function extractDifficulty(lower: string): ParsedAssistantQuery["difficulty"] {
  * wording is unambiguously a request to make something: score/grade wording
  * always stays a read, and attendance is only a create when a create verb is
  * present ("create today's attendance", not "get me today's attendance").
+ * The attendance question families (semester report, threshold lists,
+ * most-absent ranking, single-session counts) run first: their wording is
+ * distinctive and the generic rules would otherwise swallow them.
  */
 export function parseAssistantMessageHeuristically(message: string): ParsedAssistantQuery {
   const lower = message.toLowerCase();
   const courseCode = extractCourseCodeToken(message);
   const quoted = message.match(/["“](.+?)["”]/)?.[1]?.trim() ?? null;
 
+  const base: ParsedAssistantQuery = {
+    intent: "unknown",
+    courseCode,
+    assignmentQuery: null,
+    rangeKind: null,
+    from: null,
+    to: null,
+    thresholdPercent: null,
+    thresholdDirection: null,
+    sessionScope: null,
+    topic: null,
+    questionCount: null,
+    difficulty: null,
+  };
+
+  const hasAttendanceWording =
+    /\b(attendance|present|absent|checked in|register|attend|attended|miss|missed)\b/.test(lower);
+  const isoDates = extractIsoDates(message);
+
+  // Semester report: "generate the entire semester report for this class".
+  if (
+    /\breport\b/.test(lower) &&
+    (/\bsemester\b/.test(lower) ||
+      /\bentire\b/.test(lower) ||
+      /\bfull\b/.test(lower) ||
+      /\bwhole\b/.test(lower) ||
+      /\bclass report\b/.test(lower))
+  ) {
+    return {
+      ...base,
+      intent: "semester_report",
+      rangeKind: isoDates.length >= 2 ? "custom" : "semester",
+      from: isoDates[0] ?? null,
+      to: isoDates[1] ?? null,
+    };
+  }
+
+  // Threshold lists: "how many people attended 70% of the classes" and its
+  // negative twin "how many people did not attend 70%".
+  const thresholdPercent = extractThresholdPercent(lower);
+  if (thresholdPercent !== null && hasAttendanceWording) {
+    const below =
+      /\b(below|under|less than|fewer than|did not|didn't|do not|don't|not attend|not reach|failed to)\b/.test(
+        lower,
+      );
+    return {
+      ...base,
+      intent: "attendance_threshold",
+      thresholdPercent,
+      thresholdDirection: below ? "below" : "above",
+      rangeKind: /\btoday\b/.test(lower)
+        ? "today"
+        : isoDates.length >= 2
+          ? "custom"
+          : "semester",
+      from: isoDates[0] ?? null,
+      to: isoDates[1] ?? null,
+    };
+  }
+
+  // Most-absent ranking: "who missed my class the most".
+  if (
+    /\b(miss|missed|absent|absence)\b/.test(lower) &&
+    /\b(most|highest|worst|often|frequently|regularly)\b/.test(lower)
+  ) {
+    return {
+      ...base,
+      intent: "attendance_most_absent",
+      rangeKind: /\btoday\b/.test(lower)
+        ? "today"
+        : isoDates.length >= 2
+          ? "custom"
+          : "semester",
+      from: isoDates[0] ?? null,
+      to: isoDates[1] ?? null,
+    };
+  }
+
+  // Single-session headcount: "how many people attended my class".
+  if (
+    /\bhow many\b/.test(lower) &&
+    /\b(attended|attend|came|present|showed up|turned up)\b/.test(lower)
+  ) {
+    if (isoDates.length >= 1) {
+      return {
+        ...base,
+        intent: "attendance_session_count",
+        sessionScope: "date",
+        rangeKind: "custom",
+        from: isoDates[0],
+        to: isoDates[0],
+      };
+    }
+    return {
+      ...base,
+      intent: "attendance_session_count",
+      sessionScope: /\btoday\b/.test(lower) ? "today" : "last",
+    };
+  }
+
   let intent: AssistantIntent = "unknown";
   let rangeKind: ParsedAssistantQuery["rangeKind"] = null;
 
   const hasScoresWording = /\b(score|scores|mark|marks|grade|grades|result|results|performance)\b/.test(lower);
-  const hasAttendanceWording = /\b(attendance|present|absent|checked in|register)\b/.test(lower);
   const hasAssessmentWording = /\b(test|homework|assignment|quiz|exam|questions?)\b/.test(lower);
   const hasCreateVerb = CREATE_VERB.test(lower);
   const wantsSomething = WANT_PHRASE.test(lower);
@@ -423,6 +551,7 @@ export function parseAssistantMessageHeuristically(message: string): ParsedAssis
   const isCreateAssessment = intent === "create_test" || intent === "create_homework";
 
   return {
+    ...base,
     intent,
     courseCode,
     assignmentQuery: intent === "scores_by_course" ? quoted : null,

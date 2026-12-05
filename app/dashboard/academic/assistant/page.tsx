@@ -16,7 +16,7 @@ export default async function LecturerAssistantPage() {
       <PageHeading
         eyebrow="TURNMARK AI"
         title="Lecturer Assistant"
-        description="Ask in plain language and get answers from your own courses — test scores, attendance and class rosters — or ask the assistant to prepare a test, homework or attendance session: it drafts the work and saves nothing until you approve it. The assistant only ever sees courses assigned to you."
+        description="Ask in plain language and get answers from your own courses — test scores, attendance and class rosters. Ask how many people attended a class, who missed the most sessions, who is at or below an attendance percentage, or ask for the entire semester report (marks plus attendance per student, downloadable as CSV). You can also ask the assistant to prepare a test, homework or attendance session: it drafts the work and saves nothing until you approve it. The assistant only ever sees courses assigned to you."
         action={
           <Link href="/dashboard/academic" className="button-secondary">
             Back to Academic CMS
