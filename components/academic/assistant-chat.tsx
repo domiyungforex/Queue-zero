@@ -221,6 +221,9 @@ export function AssistantChat({ courses }: { courses: LecturerCourse[] }) {
     { label: "Create homework", hint: "Drafted for approval", icon: BookOpen, prefix: "Create homework on " },
     { label: "Today's attendance", hint: "Pull the register", icon: CalendarCheck, message: "Get me today's attendance" },
     { label: "Semester attendance", hint: "Every session so far", icon: CalendarDays, message: "Get me all of this semester's attendance in this course" },
+    { label: "Most absent", hint: "Ranked by sessions missed", icon: ListOrdered, message: "Who missed my class the most?" },
+    { label: "Below 70%", hint: "Attendance under 70 percent", icon: CalendarDays, message: "How many people did not attend 70% of the classes?" },
+    { label: "Semester report", hint: "Marks plus attendance, downloadable", icon: FileText, message: "Generate the entire semester report for this class" },
     { label: "Class roster", hint: "Enrolled students", icon: Users, message: "Show the class roster" },
   ] as const;
 

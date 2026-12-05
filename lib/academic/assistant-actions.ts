@@ -18,6 +18,20 @@ import {
 } from "./assistant";
 import { assistantDb, getLecturerScope, loadStudentIdentities, type AssistantDb } from "./assistant-data";
 import {
+  categoryLabel,
+  computeSemesterMarks,
+  computeStudentAttendance,
+  formatMark,
+  formatPercent,
+  isAttendedRecord,
+  rankByAbsence,
+  splitByThreshold,
+  type AttendanceRecordFact,
+  type RosterFact,
+  type StudentAttendanceStat,
+} from "./attendance-insights";
+import { ASSIGNMENT_CATEGORIES } from "./types";
+import {
   buildAssistantDraftPayload,
   buildAttendanceCreateInput,
   buildCreateAssignmentInput,
@@ -282,6 +296,458 @@ async function answerAttendance(
   };
 }
 
+interface HeldAttendanceData {
+  heldSessions: { id: string; startsAt: string }[];
+  roster: RosterFact[];
+  records: AttendanceRecordFact[];
+  stats: Map<string, StudentAttendanceStat>;
+}
+
+/**
+ * Load a course's held sessions in a range and compute per-student
+ * attendance from them. A session counts as held when it has already
+ * started and its register (class_roster) was frozen, which is when
+ * arrival opened; every figure the new question families report is
+ * computed by the pure layer in attendance-insights from these rows.
+ */
+async function loadHeldAttendance(
+  db: AssistantDb,
+  organizationId: string,
+  course: LecturerCourse,
+  range: { from: Date; to: Date },
+  now: Date,
+): Promise<HeldAttendanceData> {
+  const { data: classRows } = await db
+    .from("class_sessions")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("course_id", course.id);
+  const classIds = (classRows ?? []).map((r) => String(r.id));
+  if (classIds.length === 0) {
+    return { heldSessions: [], roster: [], records: [], stats: new Map() };
+  }
+
+  const { data: sessionRows } = await db
+    .from("sessions")
+    .select("id,starts_at")
+    .eq("organization_id", organizationId)
+    .in("id", classIds)
+    .gte("starts_at", range.from.toISOString())
+    .lt("starts_at", range.to.toISOString())
+    .order("starts_at", { ascending: true });
+  const sessions = (sessionRows ?? []) as Array<{ id: string; starts_at: string }>;
+  if (sessions.length === 0) {
+    return { heldSessions: [], roster: [], records: [], stats: new Map() };
+  }
+  const sessionIds = sessions.map((s) => s.id);
+
+  const [{ data: recordRows }, { data: rosterRows }] = await Promise.all([
+    db
+      .from("attendance_records")
+      .select("class_session_id,student_id,status,check_in_at")
+      .eq("organization_id", organizationId)
+      .in("class_session_id", sessionIds),
+    db
+      .from("class_roster")
+      .select("class_session_id,student_id")
+      .eq("organization_id", organizationId)
+      .in("class_session_id", sessionIds),
+  ]);
+  const roster: RosterFact[] = (rosterRows ?? []).map((r) => ({
+    sessionId: String(r.class_session_id),
+    studentId: String(r.student_id),
+  }));
+  const records: AttendanceRecordFact[] = (recordRows ?? []).map((r) => ({
+    sessionId: String(r.class_session_id),
+    studentId: String(r.student_id),
+    status: String(r.status),
+    checkInAt: r.check_in_at ? String(r.check_in_at) : null,
+  }));
+
+  const rosterCount = new Map<string, number>();
+  for (const row of roster) {
+    rosterCount.set(row.sessionId, (rosterCount.get(row.sessionId) ?? 0) + 1);
+  }
+  const heldSessions = sessions
+    .filter((s) => new Date(s.starts_at) <= now && (rosterCount.get(s.id) ?? 0) > 0)
+    .map((s) => ({ id: s.id, startsAt: s.starts_at }));
+
+  const stats = computeStudentAttendance({
+    heldSessionIds: heldSessions.map((s) => s.id),
+    roster,
+    records,
+  });
+  return { heldSessions, roster, records, stats };
+}
+
+function formatSessionDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+async function answerSessionCount(
+  db: AssistantDb,
+  organizationId: string,
+  course: LecturerCourse,
+  parsed: ParsedAssistantQuery,
+  now: Date,
+): Promise<AssistantAnswer> {
+  const scope = parsed.sessionScope ?? "last";
+  let range: { from: Date; to: Date };
+  if (scope === "today") {
+    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    range = { from, to: new Date(from.getTime() + 24 * 60 * 60 * 1000) };
+  } else if (scope === "date" && parsed.from) {
+    const from = new Date(`${parsed.from}T00:00:00`);
+    if (Number.isNaN(from.getTime())) {
+      return messageAnswer("That date does not look valid. Give it like 2026-11-28, or ask for today's class or your last class.", course.id);
+    }
+    range = { from, to: new Date(from.getTime() + 24 * 60 * 60 * 1000) };
+  } else {
+    range = { from: resolveAttendanceRange({ ...parsed, intent: "attendance_range", rangeKind: "semester" }, now)!.from, to: now };
+  }
+
+  const data = await loadHeldAttendance(db, organizationId, course, range, now);
+  if (data.heldSessions.length === 0) {
+    return messageAnswer(
+      scope === "today"
+        ? `No class session has been held for ${formatCourseLabel(course)} today yet.`
+        : scope === "date"
+          ? `No class session was held for ${formatCourseLabel(course)} on that date.`
+          : `No class sessions have been held for ${formatCourseLabel(course)} yet, so there is no class to count yet.`,
+      course.id,
+    );
+  }
+
+  // For "last", narrow to the most recent held day.
+  let daySessions = data.heldSessions;
+  if (scope === "last") {
+    const lastDay = data.heldSessions[data.heldSessions.length - 1].startsAt.slice(0, 10);
+    daySessions = data.heldSessions.filter((s) => s.startsAt.slice(0, 10) === lastDay);
+  }
+  const dayIds = new Set(daySessions.map((s) => s.id));
+  const expected = new Set(data.roster.filter((r) => dayIds.has(r.sessionId)).map((r) => r.studentId));
+  const dayRecords = data.records.filter((r) => dayIds.has(r.sessionId));
+  const attendedStudents = new Set(
+    dayRecords.filter((r) => isAttendedRecord(r.status, r.checkInAt)).map((r) => r.studentId),
+  );
+  const countStatus = (status: string) => dayRecords.filter((r) => r.status === status).length;
+  const dayLabel = formatSessionDay(daySessions[0].startsAt);
+  const scopeNote =
+    scope === "last" ? `Your most recent held class for ${formatCourseLabel(course)} was on ${dayLabel}. ` : "";
+  const summary = `${scopeNote}${attendedStudents.size} of ${expected.size} expected student(s) attended ${formatCourseLabel(course)} on ${dayLabel}: ${countStatus("PRESENT")} present, ${countStatus("LATE")} late, ${countStatus("ABSENT")} absent.`;
+
+  if (daySessions.length === 1) {
+    return messageAnswer(summary, course.id);
+  }
+  const rows = daySessions.map((session) => {
+    const sessionRecords = dayRecords.filter((r) => r.sessionId === session.id);
+    const sessionExpected = new Set(
+      data.roster.filter((r) => r.sessionId === session.id).map((r) => r.studentId),
+    );
+    const sessionAttended = new Set(
+      sessionRecords.filter((r) => isAttendedRecord(r.status, r.checkInAt)).map((r) => r.studentId),
+    );
+    return [
+      new Date(session.startsAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+      String(sessionAttended.size),
+      String(sessionExpected.size),
+    ];
+  });
+  return {
+    kind: "table",
+    title: `${course.code} attendance count — ${dayLabel}`,
+    text: `${summary} The class met ${daySessions.length} times that day:`,
+    columns: ["Session start", "Attended", "Expected"],
+    rows,
+    courseId: course.id,
+  };
+}
+
+async function answerMostAbsent(
+  db: AssistantDb,
+  organizationId: string,
+  course: LecturerCourse,
+  parsed: ParsedAssistantQuery,
+  now: Date,
+): Promise<AssistantAnswer> {
+  const range = resolveAttendanceRange(parsed, now);
+  if (!range) {
+    return messageAnswer("That date range does not look valid. Try \"who missed my class the most this semester\", or give dates like \"from 2026-11-02 to 2026-11-06\".", course.id);
+  }
+  const data = await loadHeldAttendance(db, organizationId, course, range, now);
+  if (data.heldSessions.length === 0) {
+    return messageAnswer(
+      `No class sessions have been held for ${formatCourseLabel(course)} ${range.label}, so there is no absence record to rank yet.`,
+      course.id,
+    );
+  }
+  const identities = await loadStudentIdentities(db, organizationId, [...data.stats.keys()]);
+  const nameOf = (id: string) => identities.get(id)?.name ?? "Unknown student";
+  const ranked = rankByAbsence(data.stats.values(), nameOf);
+  if (ranked.length === 0) {
+    return messageAnswer(
+      `Nobody on the register missed a session of ${formatCourseLabel(course)} ${range.label}: every expected student attended or was excused across ${data.heldSessions.length} held session(s).`,
+      course.id,
+    );
+  }
+  const rows = ranked.map((stat) => {
+    const identity = identities.get(stat.studentId);
+    return [
+      identity?.name ?? "Unknown student",
+      identity?.matric ?? "",
+      String(stat.missed),
+      String(stat.attended),
+      String(stat.held),
+      formatPercent(stat.percent),
+    ];
+  });
+  return {
+    kind: "table",
+    title: `${course.code} most absent — ${range.label}`,
+    text: `Students ranked by sessions missed in ${formatCourseLabel(course)} ${range.label}, over ${data.heldSessions.length} session(s) held. A session counts as missed when the student was on the register and neither attended nor was excused.`,
+    columns: ["Student", "Matric No.", "Sessions missed", "Sessions attended", "Sessions held", "Attendance"],
+    rows,
+    courseId: course.id,
+  };
+}
+
+async function answerThreshold(
+  db: AssistantDb,
+  organizationId: string,
+  course: LecturerCourse,
+  parsed: ParsedAssistantQuery,
+  now: Date,
+): Promise<AssistantAnswer> {
+  const threshold = parsed.thresholdPercent;
+  if (threshold === null) {
+    return messageAnswer(
+      `Tell me the cut-off you mean, for example "How many people attended at least 70% of ${course.code} classes?" or "Who is below 70% attendance in ${course.code}?"`,
+      course.id,
+    );
+  }
+  const range = resolveAttendanceRange(parsed, now);
+  if (!range) {
+    return messageAnswer("That date range does not look valid. Try \"this semester\", or give dates like \"from 2026-11-02 to 2026-11-06\".", course.id);
+  }
+  const data = await loadHeldAttendance(db, organizationId, course, range, now);
+  if (data.heldSessions.length === 0) {
+    return messageAnswer(
+      `No class sessions have been held for ${formatCourseLabel(course)} ${range.label}, so no attendance percentages exist yet.`,
+      course.id,
+    );
+  }
+  const direction = parsed.thresholdDirection ?? "above";
+  const split = splitByThreshold(data.stats.values(), threshold);
+  const group = direction === "above" ? split.atOrAbove : split.below;
+  const basis = `Percentages are of the sessions each student was on the register for, over ${data.heldSessions.length} session(s) held ${range.label}.`;
+  const noBasisNote =
+    split.noBasis.length > 0
+      ? ` ${split.noBasis.length} student(s) were not on the register for any held session, so they have no percentage yet.`
+      : "";
+  const headline =
+    direction === "above"
+      ? `${group.length} of ${split.atOrAbove.length + split.below.length} student(s) with attendance records attended at least ${threshold}% of the classes in ${formatCourseLabel(course)}.`
+      : `${group.length} of ${split.atOrAbove.length + split.below.length} student(s) with attendance records attended less than ${threshold}% of the classes in ${formatCourseLabel(course)}.`;
+  if (group.length === 0) {
+    return messageAnswer(`${headline} ${basis}${noBasisNote}`, course.id);
+  }
+  const identities = await loadStudentIdentities(db, organizationId, group.map((s) => s.studentId));
+  const rows = group.map((stat) => {
+    const identity = identities.get(stat.studentId);
+    return [
+      identity?.name ?? "Unknown student",
+      identity?.matric ?? "",
+      String(stat.attended),
+      String(stat.held),
+      formatPercent(stat.percent),
+    ];
+  });
+  return {
+    kind: "table",
+    title:
+      direction === "above"
+        ? `${course.code} at or above ${threshold}% attendance — ${range.label}`
+        : `${course.code} below ${threshold}% attendance — ${range.label}`,
+    text: `${headline} ${basis}${noBasisNote}`,
+    columns: ["Student", "Matric No.", "Sessions attended", "Sessions held", "Attendance"],
+    rows,
+    courseId: course.id,
+  };
+}
+
+async function answerSemesterReport(
+  db: AssistantDb,
+  organizationId: string,
+  course: LecturerCourse,
+  parsed: ParsedAssistantQuery,
+  now: Date,
+): Promise<AssistantAnswer> {
+  const range = resolveAttendanceRange(parsed, now);
+  if (!range) {
+    return messageAnswer("That date range does not look valid. Try \"generate the entire semester report\" or give dates like \"from 2026-11-02 to 2026-11-06\".", course.id);
+  }
+
+  const [attendance, enrolledIds, { data: assignmentRows }] = await Promise.all([
+    loadHeldAttendance(db, organizationId, course, range, now),
+    loadRosterIds(db, organizationId, course.id),
+    db
+      .from("assignments")
+      .select("id,title,total_marks,category,created_at")
+      .eq("organization_id", organizationId)
+      .eq("course_id", course.id)
+      .in("status", ["PUBLISHED", "CLOSED"])
+      .is("deleted_at", null)
+      .order("created_at", { ascending: true }),
+  ]);
+  const assignments = (assignmentRows ?? []) as Array<{
+    id: string;
+    title: string;
+    total_marks: number;
+    category: string;
+  }>;
+
+  let submissionRows: Array<{
+    assignment_id: string;
+    student_id: string;
+    attempt_number: number;
+    auto_score: number | null;
+    final_score: number | null;
+  }> = [];
+  if (assignments.length > 0) {
+    const { data } = await db
+      .from("assignment_submissions")
+      .select("student_id,assignment_id,auto_score,final_score,attempt_number")
+      .eq("organization_id", organizationId)
+      .in("assignment_id", assignments.map((a) => a.id))
+      .neq("status", "DRAFT");
+    submissionRows = (data ?? []) as typeof submissionRows;
+  }
+
+  const marks = computeSemesterMarks({
+    assignments: assignments.map((a) => ({
+      id: a.id,
+      category: a.category,
+      totalMarks: Number(a.total_marks) || 0,
+    })),
+    submissions: submissionRows.map((s) => {
+      const rawScore = s.final_score ?? s.auto_score;
+      return {
+        assignmentId: String(s.assignment_id),
+        studentId: String(s.student_id),
+        attemptNumber: Number(s.attempt_number ?? 1),
+        score: rawScore === null || rawScore === undefined ? null : Number(rawScore),
+      };
+    }),
+    categoryOrder: ASSIGNMENT_CATEGORIES,
+  });
+
+  const studentIds = Array.from(
+    new Set([...enrolledIds, ...attendance.stats.keys(), ...marks.perStudent.keys()]),
+  );
+  if (studentIds.length === 0) {
+    return messageAnswer(
+      `No students are enrolled in ${formatCourseLabel(course)} yet, so there is nobody to report on.`,
+      course.id,
+    );
+  }
+  if (attendance.heldSessions.length === 0 && assignments.length === 0) {
+    return messageAnswer(
+      `There is nothing to report for ${formatCourseLabel(course)} ${range.label} yet: no class sessions have been held and no assessments have been published.`,
+      course.id,
+    );
+  }
+
+  const identities = await loadStudentIdentities(db, organizationId, studentIds);
+  const hasAttendance = attendance.heldSessions.length > 0;
+  const categoryColumns = marks.categoriesPresent.map((c) => `${categoryLabel(c)} (marks)`);
+  const columns = [
+    "Student",
+    "Matric No.",
+    ...categoryColumns,
+    ...(marks.categoriesPresent.length > 0 ? ["Total marks"] : []),
+    ...(hasAttendance ? ["Sessions held", "Attended", "Check-ins", "Attendance"] : []),
+  ];
+
+  const sortedIds = [...studentIds].sort((a, b) =>
+    (identities.get(a)?.name ?? "").localeCompare(identities.get(b)?.name ?? ""),
+  );
+  const rows = sortedIds.map((studentId) => {
+    const identity = identities.get(studentId);
+    const studentMarks = marks.perStudent.get(studentId);
+    const stat = attendance.stats.get(studentId);
+    const row = [identity?.name ?? "Unknown student", identity?.matric ?? ""];
+    for (const category of marks.categoriesPresent) {
+      const categoryMarks = studentMarks?.byCategory.get(category);
+      row.push(
+        categoryMarks
+          ? `${formatMark(categoryMarks.obtained)} / ${formatMark(categoryMarks.available)}`
+          : "No record",
+      );
+    }
+    if (marks.categoriesPresent.length > 0) {
+      row.push(
+        studentMarks && studentMarks.recordedAssessments > 0
+          ? `${formatMark(studentMarks.totalObtained)} / ${formatMark(studentMarks.totalAvailable)}`
+          : "No marks recorded",
+      );
+    }
+    if (hasAttendance) {
+      row.push(
+        String(stat?.held ?? 0),
+        String(stat?.attended ?? 0),
+        String(stat?.checkIns ?? 0),
+        formatPercent(stat?.percent ?? null),
+      );
+    }
+    return row;
+  });
+
+  const categorySummary = marks.categoriesPresent
+    .map((c) => `${categoryLabel(c)}: ${assignments.filter((a) => a.category === c).length}`)
+    .join(", ");
+  const unmarkedTotal = [...marks.perStudent.values()].reduce(
+    (sum, m) => sum + m.unmarkedSubmissions,
+    0,
+  );
+  const noMarksCount = [...marks.perStudent.values()].filter(
+    (m) => m.recordedAssessments === 0,
+  ).length;
+  const studentsWithSubmissions = marks.perStudent.size;
+  const neverSubmittedCount = studentIds.length - studentsWithSubmissions;
+
+  const parts = [
+    `Semester report for ${formatCourseLabel(course)} ${range.label}.`,
+    hasAttendance
+      ? `Attendance covers ${attendance.heldSessions.length} session(s) held; each student's percentage is of the sessions they were on the register for.`
+      : "No class sessions were held in this period, so the report has no attendance figures.",
+    assignments.length > 0
+      ? `Marks cover ${assignments.length} published assessment(s) (${categorySummary}). A student with no mark recorded for an assessment shows "No record" for it; nothing is counted as a zero.`
+      : "No marks have been recorded for this course yet, so the report carries attendance only.",
+  ];
+  if (unmarkedTotal > 0) {
+    parts.push(`${unmarkedTotal} submission(s) are still awaiting marks and are not included in the totals.`);
+  }
+  if (assignments.length > 0 && noMarksCount + neverSubmittedCount > 0) {
+    parts.push(
+      `${noMarksCount + neverSubmittedCount} student(s) have no recorded marks yet.`,
+    );
+  }
+
+  return {
+    kind: "table",
+    title: `${course.code} semester report — ${range.label}`,
+    text: parts.join(" "),
+    columns,
+    rows,
+    courseId: course.id,
+  };
+}
+
 async function answerRoster(
   db: AssistantDb,
   organizationId: string,
@@ -425,6 +891,14 @@ export async function askLecturerAssistantAction(input: {
     case "attendance_today":
     case "attendance_range":
       return { ok: true, answer: await answerAttendance(db, organizationId, course, parsed, new Date()) };
+    case "attendance_session_count":
+      return { ok: true, answer: await answerSessionCount(db, organizationId, course, parsed, new Date()) };
+    case "attendance_most_absent":
+      return { ok: true, answer: await answerMostAbsent(db, organizationId, course, parsed, new Date()) };
+    case "attendance_threshold":
+      return { ok: true, answer: await answerThreshold(db, organizationId, course, parsed, new Date()) };
+    case "semester_report":
+      return { ok: true, answer: await answerSemesterReport(db, organizationId, course, parsed, new Date()) };
     case "roster":
       return { ok: true, answer: await answerRoster(db, organizationId, course) };
     case "create_test":
@@ -436,7 +910,7 @@ export async function askLecturerAssistantAction(input: {
       return {
         ok: true,
         answer: messageAnswer(
-          `I can pull data from your courses (${scope.courses.map((c) => c.code).join(", ")}) and prepare work for your approval. Try: "Get me the test scores for ${course.code}", "Get me today's attendance", "Get me this semester's attendance", "Show the class roster", "I want test questions on a topic", or "Create today's attendance". You can name any of your course codes to switch course.`,
+          `I can pull data from your courses (${scope.courses.map((c) => c.code).join(", ")}) and prepare work for your approval. Try: "Get me the test scores for ${course.code}", "How many people attended my class?", "Who missed my class the most?", "How many people attended 70% of the classes?", "Who is below 70% attendance?", "Generate the entire semester report for this class", "Get me today's attendance", "Show the class roster", "I want test questions on a topic", or "Create today's attendance". You can name any of your course codes to switch course.`,
           course.id,
         ),
       };

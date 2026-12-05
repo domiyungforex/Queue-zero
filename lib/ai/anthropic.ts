@@ -712,6 +712,10 @@ const lecturerQuerySchema = z.object({
       "scores_by_course",
       "attendance_today",
       "attendance_range",
+      "attendance_session_count",
+      "attendance_most_absent",
+      "attendance_threshold",
+      "semester_report",
       "roster",
       "create_test",
       "create_homework",
@@ -728,7 +732,7 @@ const lecturerQuerySchema = z.object({
     .nullish()
     .transform((v) => (v && v.trim() ? v.trim() : null)),
   rangeKind: z
-    .enum(["semester", "custom"])
+    .enum(["semester", "custom", "today"])
     .nullish()
     .transform((v) => v ?? null),
   from: z
@@ -739,6 +743,18 @@ const lecturerQuerySchema = z.object({
     .string()
     .nullish()
     .transform((v) => (v && v.trim() ? v.trim() : null)),
+  thresholdPercent: z
+    .number()
+    .nullish()
+    .transform((v) => (v == null ? null : Math.min(100, Math.max(1, Math.round(v))))),
+  thresholdDirection: z
+    .enum(["above", "below"])
+    .nullish()
+    .transform((v) => v ?? null),
+  sessionScope: z
+    .enum(["today", "last", "date"])
+    .nullish()
+    .transform((v) => v ?? null),
   topic: z
     .string()
     .nullish()
@@ -778,6 +794,10 @@ Choose exactly one intent:
 - "scores_by_course": the lecturer wants student scores/marks/grades/results for an assignment, test, CA or exam in a course.
 - "attendance_today": attendance for today only.
 - "attendance_range": attendance over a period (this semester/term/session, or explicit dates). Set rangeKind "semester" for semester/term/session wording, or "custom" with from/to as yyyy-mm-dd when explicit dates are given.
+- "attendance_session_count": a headcount for ONE class session: "how many people attended my class", "how many students came today". Set sessionScope "today" when today is meant, "date" with from/to both set to that yyyy-mm-dd when a specific date is named, otherwise "last" (the most recent held class).
+- "attendance_most_absent": who missed or was absent the most: "who missed my class the most", "which students are absent most often". Set rangeKind "semester" unless today or explicit dates are named (then "today" or "custom" with from/to).
+- "attendance_threshold": students at/above or below an attendance percentage: "how many people attended 70% of the classes", "who did not attend 70%", "list students below 80 percent attendance". Set thresholdPercent to the number named and thresholdDirection "above" for attended/at least/70% or more, "below" for did not attend/below/under/less than. Set rangeKind like attendance_most_absent.
+- "semester_report": the lecturer asks to generate a full/entire semester report for a class (marks plus attendance per student), e.g. "generate the entire semester report for this class". Set rangeKind "semester" unless explicit dates are named.
 - "roster": the class list / enrolled students of a course.
 - "create_test": the lecturer asks to create/make/generate a test, quiz, exam or set of questions (e.g. "I want test questions on thermodynamics"). This is a request to MAKE something, not to see scores.
 - "create_homework": the lecturer asks to create/make/generate homework or an assignment.
@@ -789,7 +809,7 @@ topic: for create_test/create_homework, the subject or topic the questions shoul
 questionCount: for create intents, the number of questions the lecturer asked for, else null.
 difficulty: for create intents, "EASY", "MEDIUM" or "HARD" when the lecturer states one, else null.
 Return ONLY valid JSON:
-{"intent": string, "courseCode": string|null, "assignmentQuery": string|null, "rangeKind": "semester"|"custom"|null, "from": string|null, "to": string|null, "topic": string|null, "questionCount": number|null, "difficulty": "EASY"|"MEDIUM"|"HARD"|null}`,
+{"intent": string, "courseCode": string|null, "assignmentQuery": string|null, "rangeKind": "semester"|"custom"|"today"|null, "from": string|null, "to": string|null, "thresholdPercent": number|null, "thresholdDirection": "above"|"below"|null, "sessionScope": "today"|"last"|"date"|null, "topic": string|null, "questionCount": number|null, "difficulty": "EASY"|"MEDIUM"|"HARD"|null}`,
         messages: [
           {
             role: "user",
