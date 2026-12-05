@@ -2,6 +2,7 @@
 
 import { ClerkFailed, ClerkLoaded, ClerkLoading, ClerkProvider, useUser } from "@clerk/nextjs";
 import { useState } from "react";
+import { CodeInput } from "@/components/auth/code-input";
 import { authErrorMessage, isValidAuthEmail, normalizeAuthEmail } from "@/lib/auth/ui";
 import { publicEnv } from "@/lib/env";
 
@@ -236,23 +237,16 @@ function AccountForms({ user, pendingInvitation }: { user: ClerkUser; pendingInv
       ) : (
         <form onSubmit={confirmEmailChange}>
           <fieldset disabled={emailBusy}>
-            <label>
-              Verification code
-              <input
-                name="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                required
-                maxLength={12}
-                placeholder="Enter the code from your new inbox"
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-              />
-              <small>The code was sent to {pendingAddress.emailAddress}. Confirming makes it your primary email address and removes the old one.</small>
-            </label>
+            <label htmlFor="account-email-code">Verification code</label>
+            <CodeInput
+              id="account-email-code"
+              groupLabel="6 digit verification code"
+              value={code}
+              onChange={(next) => setCode(next)}
+              disabled={emailBusy}
+              autoFocus
+            />
+            <small>The code was sent to {pendingAddress.emailAddress}. Confirming makes it your primary email address and removes the old one.</small>
           </fieldset>
           <FeedbackNotice feedback={emailFeedback} />
           <div className="button-row">
